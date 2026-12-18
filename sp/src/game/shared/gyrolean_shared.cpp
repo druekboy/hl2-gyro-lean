@@ -7,6 +7,8 @@
 #include "gyrolean_shared.h"
 #ifdef CLIENT_DLL
 #include "c_baseplayer.h"
+#include "filesystem.h"
+#include "KeyValues.h"
 #include "inputsystem/iinputsystem.h"
 #include "inputsystem/AnalogCode.h"
 #include "inputsystem/InputEnums.h"
@@ -253,6 +255,51 @@ float GyroLean_WeaponRoll()
 	if ( !glean_weapontilt.GetBool() )
 		return 0.0f;
 	return s_flClientLean * glean_viewroll.GetFloat();
+}
+
+//-----------------------------------------------------------------------------
+// Button prompts: rename the key names shown in on-screen hints ("Press X to
+// ...") to match the controller, e.g. MOUSE1 -> RB, A_BUTTON -> A. The table
+// is cfg/glean_prompts.txt in the mod folder (edit it, then glean_prompts_reload).
+//-----------------------------------------------------------------------------
+ConVar glean_prompts( "glean_prompts", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = rename button prompts using cfg/glean_prompts.txt." );
+
+static KeyValues *s_pPromptNames = NULL;
+static bool s_bPromptsLoaded = false;
+
+static void GyroLean_LoadPrompts()
+{
+	if ( s_pPromptNames )
+	{
+		s_pPromptNames->deleteThis();
+		s_pPromptNames = NULL;
+	}
+	s_bPromptsLoaded = true;
+	KeyValues *pKV = new KeyValues( "GyroLeanPrompts" );
+	if ( pKV->LoadFromFile( filesystem, "cfg/glean_prompts.txt", "MOD" ) )
+		s_pPromptNames = pKV;
+	else
+		pKV->deleteThis();
+}
+
+CON_COMMAND( glean_prompts_reload, "Gyro Lean: reload cfg/glean_prompts.txt (button prompt names)." )
+{
+	GyroLean_LoadPrompts();
+	Msg( "Gyro Lean: button prompt names %s.\n", s_pPromptNames ? "loaded" : "not found (cfg/glean_prompts.txt)" );
+}
+
+const char *GyroLean_PromptName( const char *pszKey )
+{
+	if ( !pszKey || !pszKey[0] || !glean_prompts.GetBool() )
+		return pszKey;
+	if ( !s_bPromptsLoaded )
+		GyroLean_LoadPrompts();
+	if ( !s_pPromptNames )
+		return pszKey;
+	// Key names compare without case (MOUSE1 / mouse1, E / e).
+	const char *pszName = s_pPromptNames->GetString( pszKey, NULL );
+	return ( pszName && pszName[0] ) ? pszName : pszKey;
 }
 
 #else

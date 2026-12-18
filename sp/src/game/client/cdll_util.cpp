@@ -27,6 +27,7 @@
 #include <vgui/ILocalize.h>
 #include "view.h"
 #include "ixboxsystem.h"
+#include "gyrolean_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -963,7 +964,7 @@ void UTIL_ReplaceKeyBindings( const wchar_t *inbuf, int inbufsizebytes, OUT_Z_BY
 				char binding[64];
 				g_pVGuiLocalize->ConvertUnicodeToANSI( token, binding, sizeof(binding) );
 
-				const char *key = engine->Key_LookupBinding( *binding == '+' ? binding + 1 : binding );
+				const char *key = GyroLean_PromptName( engine->Key_LookupBinding( *binding == '+' ? binding + 1 : binding ) );
 				if ( !key )
 				{
 					key = IsX360() ? "" : "< not bound >";

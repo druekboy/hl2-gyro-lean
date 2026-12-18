@@ -17,6 +17,7 @@
 #include "c_baseplayer.h"
 #include "IGameUIFuncs.h"
 #include "inputsystem/iinputsystem.h"
+#include "gyrolean_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -598,7 +599,7 @@ bool CHudHintKeyDisplay::SetHintText( const char *text )
 			}
 			else
 			{
-				const char *key = engine->Key_LookupBinding( *binding == '+' ? binding + 1 : binding );
+				const char *key = GyroLean_PromptName( engine->Key_LookupBinding( *binding == '+' ? binding + 1 : binding ) );
 #ifdef MAPBASE
 				if ( !key )
 				{
@@ -609,7 +610,7 @@ bool CHudHintKeyDisplay::SetHintText( const char *text )
 						char *token = strtok(binding, "&");
 						while (token)
 						{
-							const char *tokenkey = engine->Key_LookupBinding( *token == '+' ? token + 1 : token );
+							const char *tokenkey = GyroLean_PromptName( engine->Key_LookupBinding( *token == '+' ? token + 1 : token ) );
 
 							key = VarArgs("%s%s%s", key ? key : "", key ? " + " : "", tokenkey ? tokenkey : pszNotBound);
 
