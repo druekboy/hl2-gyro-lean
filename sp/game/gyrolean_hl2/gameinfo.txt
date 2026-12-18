@@ -2,7 +2,6 @@
 {
 	"game"		"Half-Life 2: Gyro Lean"
 	"title"		"HALF-LIFE'"
-	"title2"	"== gyro lean =="
 	"supportsvr"	"0"
 	"type"		"singleplayer_only"
 

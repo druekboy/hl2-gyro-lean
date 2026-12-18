@@ -269,6 +269,8 @@ public:
 
 		// Shared Mapbase scripts to avoid overwriting mod files
 		g_pVGuiLocalize->AddFile( "resource/mapbase_%language%.txt" );
+		// Gyro Lean: Half-Life 2's own text (chapter titles, HUD names) from the HL2 install.
+		g_pVGuiLocalize->AddFile( "resource/hl2_%language%.txt" );
 #ifdef CLIENT_DLL
 		PanelMetaClassMgr()->LoadMetaClassDefinitionFile( "scripts/vgui_screens_mapbase.txt" );
 #endif
