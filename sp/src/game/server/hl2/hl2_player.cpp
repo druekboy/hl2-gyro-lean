@@ -4309,24 +4309,37 @@ bool CHL2_Player::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask, tr
 			float flHeight = maxs.z - mins.z;
 			float flSlice = flHeight / nSlices;
 			Vector vecBase = GetAbsOrigin();
-			bHit = false;
-			trace_t trBest;
-			trBest.fraction = 2.0f;
+			// Find the nearest slice the ray hits, then trace that slice into
+			// the caller's trace. (Only the cylinder test writes to tr, so the
+			// caller's other trace fields - like which entity was hit - stay
+			// valid; copying a whole temporary trace would bring garbage.)
+			int iBest = -1;
+			float flBest = 2.0f;
+			Vector vecBest;
 			for ( int k = 0; k < nSlices; k++ )
 			{
 				Vector vecCenter( vecBase.x, vecBase.y, vecBase.z + mins.z + ( k + 0.5f ) * flSlice );
 				Vector vecShift = GyroLean_BodyOffsetAt( this, vecCenter.z );
 				vecCenter.x += vecShift.x;
 				vecCenter.y += vecShift.y;
-				trace_t trSlice;
-				if ( IntersectRayWithAACylinder( ray, vecCenter, maxs.x * PLAYER_HULL_REDUCTION, flSlice, &trSlice ) && trSlice.fraction < trBest.fraction )
+				CBaseTrace trSlice;
+				if ( IntersectRayWithAACylinder( ray, vecCenter, maxs.x * PLAYER_HULL_REDUCTION, flSlice, &trSlice ) && trSlice.fraction < flBest )
 				{
-					trBest = trSlice;
-					bHit = true;
+					flBest = trSlice.fraction;
+					iBest = k;
+					vecBest = vecCenter;
 				}
 			}
-			if ( bHit )
-				tr = trBest;
+			if ( iBest >= 0 )
+			{
+				bHit = IntersectRayWithAACylinder( ray, vecBest, maxs.x * PLAYER_HULL_REDUCTION, flSlice, &tr );
+			}
+			else
+			{
+				// Miss: same as the original test's miss (a cleared trace).
+				Collision_ClearTrace( ray.m_Start, ray.m_Delta, &tr );
+				bHit = false;
+			}
 		}
 		if ( bHit )
 		{
