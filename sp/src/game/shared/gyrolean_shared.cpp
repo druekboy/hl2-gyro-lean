@@ -1,0 +1,233 @@
+//========= Gyro Lean for Half-Life 2 (Mapbase / Source SDK 2013) ============//
+//
+// See gyrolean_shared.h. Ported from the Selaco "Gyro Lean" mod.
+//
+//=============================================================================//
+#include "cbase.h"
+#include "gyrolean_shared.h"
+#ifdef CLIENT_DLL
+#include "c_baseplayer.h"
+#include "inputsystem/iinputsystem.h"
+#include "inputsystem/AnalogCode.h"
+#include "inputsystem/InputEnums.h"
+#include "inputsystem/ButtonCode.h"
+#else
+#include "player.h"
+#endif
+
+// memdbgon must be the last include file in a .cpp file!!!
+#include "tier0/memdbgon.h"
+
+//-----------------------------------------------------------------------------
+// Settings shared by client and server (the server's values win in-game).
+//-----------------------------------------------------------------------------
+ConVar glean_max( "glean_max", "45", FCVAR_REPLICATED | FCVAR_ARCHIVE,
+	"Gyro Lean: largest lean angle in degrees (camera roll and full peek).", true, 1.0f, true, 90.0f );
+ConVar glean_peek( "glean_peek", "16", FCVAR_REPLICATED | FCVAR_ARCHIVE,
+	"Gyro Lean: how far the eye moves sideways at full lean (units; the player is 32 wide, 0 = tilt only).", true, 0.0f, true, 40.0f );
+ConVar glean_dip( "glean_dip", "3", FCVAR_REPLICATED | FCVAR_ARCHIVE,
+	"Gyro Lean: how far the eye drops at full lean (units).", true, 0.0f, true, 16.0f );
+
+static float s_flLean[ MAX_PLAYERS + 1 ];		// degrees, + = right
+static Vector s_vecOffset[ MAX_PLAYERS + 1 ];	// current eye offset
+
+static bool GyroLean_CanLean( GyroLeanPlayer_t *pPlayer )
+{
+	if ( !pPlayer || !pPlayer->IsAlive() )
+		return false;
+	if ( pPlayer->GetVehicle() != NULL || pPlayer->IsObserver() )
+		return false;
+	if ( pPlayer->GetMoveType() == MOVETYPE_NOCLIP )
+		return false;
+	return true;
+}
+
+Vector GyroLean_ComputeEyeOffset( GyroLeanPlayer_t *pPlayer, float flLeanDeg )
+{
+	if ( !GyroLean_CanLean( pPlayer ) || flLeanDeg == 0.0f )
+		return vec3_origin;
+
+	float flFrac = clamp( flLeanDeg / MAX( glean_max.GetFloat(), 1.0f ), -1.0f, 1.0f );
+
+	// Sideways along the view's level right vector (yaw only, so looking up or
+	// down doesn't change where you peek).
+	QAngle angYaw( 0.0f, pPlayer->EyeAngles().y, 0.0f );
+	Vector vecRight;
+	AngleVectors( angYaw, NULL, &vecRight, NULL );
+
+	Vector vecBase = pPlayer->GetAbsOrigin() + pPlayer->GetViewOffset();
+	Vector vecWant = vecRight * ( flFrac * glean_peek.GetFloat() );
+	vecWant.z -= fabsf( flFrac ) * glean_dip.GetFloat();
+
+	if ( vecWant.IsZero() )
+		return vec3_origin;
+
+	// Stop at walls: a small box from the normal eye to the peeked eye.
+	trace_t tr;
+	UTIL_TraceHull( vecBase, vecBase + vecWant, Vector( -5, -5, -5 ), Vector( 5, 5, 5 ),
+		MASK_PLAYERSOLID, pPlayer, COLLISION_GROUP_PLAYER_MOVEMENT, &tr );
+	if ( tr.startsolid || tr.allsolid )
+		return vec3_origin;
+
+	return tr.endpos - vecBase;
+}
+
+Vector GyroLean_GetEyeOffset( const GyroLeanPlayer_t *pPlayer )
+{
+	if ( !pPlayer )
+		return vec3_origin;
+	int i = pPlayer->entindex();
+	if ( i < 1 || i > MAX_PLAYERS )
+		return vec3_origin;
+	if ( !GyroLean_CanLean( const_cast< GyroLeanPlayer_t * >( pPlayer ) ) )
+		return vec3_origin;
+	return s_vecOffset[ i ];
+}
+
+#ifdef CLIENT_DLL
+//-----------------------------------------------------------------------------
+// Client: read the triggers, make the lean, tilt the camera.
+//-----------------------------------------------------------------------------
+ConVar glean_enabled( "glean_enabled", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = lean with the triggers, 0 = off." );
+ConVar glean_swap( "glean_swap", "0", FCVAR_ARCHIVE, "Gyro Lean: 1 = swap left and right." );
+ConVar glean_fullscale( "glean_fullscale", "45", FCVAR_ARCHIVE,
+	"Gyro Lean: lean in degrees when a trigger is fully pressed (match the firmware: 45).", true, 1.0f, true, 180.0f );
+ConVar glean_deadzone( "glean_deadzone", "2", FCVAR_ARCHIVE,
+	"Gyro Lean: leans smaller than this many degrees count as level.", true, 0.0f, true, 20.0f );
+ConVar glean_axisscale( "glean_axisscale", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: multiplies the raw trigger axis (use if a full trigger doesn't read 1.0 with glean_debug 1).", true, 0.1f, true, 10.0f );
+ConVar glean_joystick( "glean_joystick", "0", FCVAR_ARCHIVE,
+	"Gyro Lean: which controller to read (0 = first).", true, 0.0f, true, 3.0f );
+ConVar glean_viewroll( "glean_viewroll", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: camera roll per degree of lean (1 = match the lean, 0 = no camera tilt, -1 = opposite).", true, -2.0f, true, 2.0f );
+ConVar glean_weapontilt( "glean_weapontilt", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = the weapon tilts with the camera, 0 = it stays upright." );
+ConVar glean_smooth( "glean_smooth", "0", FCVAR_ARCHIVE,
+	"Gyro Lean: extra smoothing time in seconds (0 = none; the firmware already eases the return).", true, 0.0f, true, 0.5f );
+ConVar glean_debug( "glean_debug", "0", 0, "Gyro Lean: 1 = show the raw trigger axis and lean on screen." );
+ConVar glean_unbind( "glean_unbind", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = keep the triggers unbound so leaning never fires anything (the triggers only lean)." );
+
+// Keep L_TRIGGER / R_TRIGGER free of binds (Source's controller config may bind
+// them to attack). Checked once a second.
+static void GyroLean_KeepTriggersFree()
+{
+	static float s_flNextCheck = 0.0f;
+	if ( !glean_enabled.GetBool() || !glean_unbind.GetBool() )
+		return;
+	if ( gpGlobals->realtime < s_flNextCheck )
+		return;
+	s_flNextCheck = gpGlobals->realtime + 1.0f;
+
+	static const struct { ButtonCode_t code; const char *name; } s_Triggers[] =
+	{
+		{ KEY_XBUTTON_LTRIGGER, "L_TRIGGER" },
+		{ KEY_XBUTTON_RTRIGGER, "R_TRIGGER" },
+	};
+	for ( int i = 0; i < ARRAYSIZE( s_Triggers ); i++ )
+	{
+		const char *pszBind = engine->Key_BindingForKey( s_Triggers[i].code );
+		if ( pszBind && pszBind[0] )
+		{
+			char szCmd[64];
+			Q_snprintf( szCmd, sizeof( szCmd ), "unbind %s\n", s_Triggers[i].name );
+			engine->ClientCmd_Unrestricted( szCmd );
+		}
+	}
+}
+
+static float s_flClientLean = 0.0f;
+
+static float GyroLean_ReadTriggers( float *pflRaw )
+{
+	// The engine reports both XInput triggers as one axis (Z): left trigger
+	// positive, right trigger negative. Lean right = right trigger.
+	int nJoy = clamp( glean_joystick.GetInt(), 0, MAX_JOYSTICKS - 1 );
+	float flZ = (float)inputsystem->GetAnalogValue( JOYSTICK_AXIS( nJoy, JOY_AXIS_Z ) ) / 32767.0f;
+	float flRaw = clamp( -flZ * glean_axisscale.GetFloat(), -1.0f, 1.0f );
+	if ( pflRaw )
+		*pflRaw = flZ;
+	if ( glean_swap.GetBool() )
+		flRaw = -flRaw;
+
+	float flFull = glean_fullscale.GetFloat();
+	float flDeg = flRaw * flFull;
+	float flDead = MIN( glean_deadzone.GetFloat(), flFull - 0.5f );
+	float flMag = fabsf( flDeg );
+	if ( flMag <= flDead )
+		return 0.0f;
+	// Rescale so the lean starts from 0 just past the dead zone (no jump).
+	flMag = ( flMag - flDead ) * flFull / ( flFull - flDead );
+	flDeg = ( flDeg < 0.0f ) ? -flMag : flMag;
+
+	float flMax = glean_max.GetFloat();
+	return clamp( flDeg, -flMax, flMax );
+}
+
+float GyroLean_ClientFrame( C_BasePlayer *pPlayer )
+{
+	if ( !pPlayer || !pPlayer->IsLocalPlayer() )
+		return 0.0f;
+
+	GyroLean_KeepTriggersFree();
+
+	float flRaw = 0.0f;
+	float flTarget = 0.0f;
+	if ( glean_enabled.GetBool() && GyroLean_CanLean( pPlayer ) && engine->IsInGame() && !engine->IsPaused() )
+		flTarget = GyroLean_ReadTriggers( &flRaw );
+
+	float flSmooth = glean_smooth.GetFloat();
+	if ( flSmooth > 0.0f && gpGlobals->frametime > 0.0f )
+		s_flClientLean += ( flTarget - s_flClientLean ) * ( 1.0f - expf( -gpGlobals->frametime / flSmooth ) );
+	else
+		s_flClientLean = flTarget;
+
+	int i = pPlayer->entindex();
+	if ( i >= 1 && i <= MAX_PLAYERS )
+	{
+		s_flLean[ i ] = s_flClientLean;
+		s_vecOffset[ i ] = GyroLean_ComputeEyeOffset( pPlayer, s_flClientLean );
+	}
+
+	if ( glean_debug.GetBool() )
+	{
+		engine->Con_NPrintf( 0, "Gyro Lean: trigger axis %+.3f  lean %+.1f deg  peek %.1f units",
+			flRaw, s_flClientLean, ( i >= 1 && i <= MAX_PLAYERS ) ? s_vecOffset[ i ].Length() : 0.0f );
+	}
+
+	return s_flClientLean * glean_viewroll.GetFloat();
+}
+
+float GyroLean_ClientLean()
+{
+	return s_flClientLean;
+}
+
+float GyroLean_WeaponRoll()
+{
+	if ( !glean_weapontilt.GetBool() )
+		return 0.0f;
+	return s_flClientLean * glean_viewroll.GetFloat();
+}
+
+#else
+//-----------------------------------------------------------------------------
+// Server: the lean arrives with every user command.
+//-----------------------------------------------------------------------------
+void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg )
+{
+	if ( !pPlayer )
+		return;
+	int i = pPlayer->entindex();
+	if ( i < 1 || i > MAX_PLAYERS )
+		return;
+
+	if ( !IsFinite( flLeanDeg ) )
+		flLeanDeg = 0.0f;
+	float flMax = glean_max.GetFloat();
+	flLeanDeg = clamp( flLeanDeg, -flMax, flMax );
+
+	s_flLean[ i ] = flLeanDeg;
+	s_vecOffset[ i ] = GyroLean_ComputeEyeOffset( pPlayer, flLeanDeg );
+}
+#endif

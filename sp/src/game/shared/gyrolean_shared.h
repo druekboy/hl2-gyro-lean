@@ -1,0 +1,49 @@
+//========= Gyro Lean for Half-Life 2 (Mapbase / Source SDK 2013) ============//
+//
+// Real-world controller roll -> in-game lean.
+//
+// The controller (Alpakka with Gyro Lean firmware) sends its roll on the two
+// triggers: right trigger = lean right, left trigger = lean left. The client
+// turns that into a lean angle, tilts the camera and weapon by it, and sends it
+// to the server in the user command. Both sides move the eye sideways (peek)
+// by the same rule, with a collision trace so you can't peek through walls.
+// Shots come from the peeked eye.
+//
+// Include after cbase.h.
+//=============================================================================//
+#ifndef GYROLEAN_SHARED_H
+#define GYROLEAN_SHARED_H
+#ifdef _WIN32
+#pragma once
+#endif
+
+#ifdef CLIENT_DLL
+class C_BasePlayer;
+typedef C_BasePlayer GyroLeanPlayer_t;
+#else
+class CBasePlayer;
+typedef CBasePlayer GyroLeanPlayer_t;
+#endif
+
+// Lean in degrees (+ = right) -> eye offset from the normal eye position,
+// traced against the world so it never goes through walls.
+Vector GyroLean_ComputeEyeOffset( GyroLeanPlayer_t *pPlayer, float flLeanDeg );
+
+// The eye offset currently applied to this player (zero for anyone else, in a
+// vehicle, dead, or with the lean off).
+Vector GyroLean_GetEyeOffset( const GyroLeanPlayer_t *pPlayer );
+
+#ifdef CLIENT_DLL
+// Called every frame from the player's view setup: reads the triggers and
+// updates the lean and eye offset. Returns the camera roll to add (degrees).
+float GyroLean_ClientFrame( C_BasePlayer *pPlayer );
+// Current lean to send to the server (degrees).
+float GyroLean_ClientLean();
+// Roll to add to the weapon model (degrees).
+float GyroLean_WeaponRoll();
+#else
+// Called for every user command on the server.
+void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg );
+#endif
+
+#endif // GYROLEAN_SHARED_H

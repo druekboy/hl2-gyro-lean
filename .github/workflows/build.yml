@@ -1,0 +1,69 @@
+#
+# Half-Life 2: Gyro Lean - Windows build
+#
+# Builds the game code (client.dll / server.dll) with Visual Studio 2022 on
+# GitHub's Windows build servers, then packages a ready-to-install mod folder.
+# Runs on every push and can be started by hand (Actions tab -> Run workflow).
+# Based on Mapbase's mapbase_build-base.yml.
+#
+
+name: Build Gyro Lean
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build_windows:
+    name: Windows (VS2022)
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Add MSBuild to PATH
+      uses: compnerd/gha-setup-vsdevenv@v7
+
+    - name: Enable VS2022
+      working-directory: 'sp/src/vpc_scripts'
+      shell: bash
+      run: sed -i 's/^\($Conditional[ 	]\+VS2022[ 	]\+\).*/\1"1"/' newer_vs_toolsets.vpc
+
+    - name: Pick game (Half-Life 2)
+      working-directory: 'sp/src'
+      shell: bash
+      run: sed -i 's/\/hl2 \/episodic/\/hl2/' creategameprojects.bat
+
+    - name: Create project files
+      working-directory: 'sp/src'
+      shell: cmd
+      # https://github.com/ValveSoftware/source-sdk-2013/issues/72
+      run: |
+        reg add "HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\10.0\Projects\{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}" /v DefaultProjectExtension /t REG_SZ /d vcproj /f
+        creategameprojects.bat
+
+    - name: Build
+      working-directory: 'sp/src'
+      shell: cmd
+      run: |
+        devenv games.sln /upgrade
+        msbuild -m -t:Rebuild -p:Configuration=Release;Platform=x86 games.sln
+
+    - name: Package the mod folder
+      shell: bash
+      run: |
+        mkdir -p package
+        cp -r sp/game/gyrolean_hl2 package/gyrolean_hl2
+        mkdir -p package/gyrolean_hl2/bin
+        cp sp/game/mod_hl2/bin/client.dll sp/game/mod_hl2/bin/server.dll package/gyrolean_hl2/bin/
+        cp GYROLEAN_README.txt package/gyrolean_hl2/
+        cp LICENSE package/gyrolean_hl2/SOURCE_SDK_LICENSE.txt
+        cp thirdpartylegalnotices.txt package/gyrolean_hl2/
+        ls -R package
+
+    - name: Upload the mod
+      uses: actions/upload-artifact@v7
+      with:
+        name: GyroLean_HL2
+        path: package/
+        if-no-files-found: error
