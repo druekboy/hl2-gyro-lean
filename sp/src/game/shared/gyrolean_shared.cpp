@@ -119,20 +119,20 @@ static void GyroLean_KeepTriggersFree()
 		return;
 	s_flNextCheck = gpGlobals->realtime + 1.0f;
 
-	static const struct { ButtonCode_t code; const char *name; } s_Triggers[] =
-	{
-		{ KEY_XBUTTON_LTRIGGER, "L_TRIGGER" },
-		{ KEY_XBUTTON_RTRIGGER, "R_TRIGGER" },
-	};
+	// Ask the engine for the triggers' bind names (on PC they are "Z AXIS POS"
+	// and "Z AXIS NEG", not L_TRIGGER / R_TRIGGER).
+	static const ButtonCode_t s_Triggers[] = { KEY_XBUTTON_LTRIGGER, KEY_XBUTTON_RTRIGGER };
 	for ( int i = 0; i < ARRAYSIZE( s_Triggers ); i++ )
 	{
-		const char *pszBind = engine->Key_BindingForKey( s_Triggers[i].code );
-		if ( pszBind && pszBind[0] )
-		{
-			char szCmd[64];
-			Q_snprintf( szCmd, sizeof( szCmd ), "unbind %s\n", s_Triggers[i].name );
-			engine->ClientCmd_Unrestricted( szCmd );
-		}
+		const char *pszBind = engine->Key_BindingForKey( s_Triggers[i] );
+		if ( !pszBind || !pszBind[0] )
+			continue;
+		const char *pszName = inputsystem->ButtonCodeToString( s_Triggers[i] );
+		if ( !pszName || !pszName[0] )
+			continue;
+		char szCmd[64];
+		Q_snprintf( szCmd, sizeof( szCmd ), "unbind \"%s\"\n", pszName );
+		engine->ClientCmd_Unrestricted( szCmd );
 	}
 }
 
