@@ -92,7 +92,7 @@ ConVar glean_enabled( "glean_enabled", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = lean 
 ConVar glean_swap( "glean_swap", "0", FCVAR_ARCHIVE, "Gyro Lean: 1 = swap left and right." );
 ConVar glean_fullscale( "glean_fullscale", "45", FCVAR_ARCHIVE,
 	"Gyro Lean: lean in degrees when a trigger is fully pressed (match the firmware: 45).", true, 1.0f, true, 180.0f );
-ConVar glean_deadzone( "glean_deadzone", "2", FCVAR_ARCHIVE,
+ConVar glean_deadzone( "glean_deadzone", "0", FCVAR_ARCHIVE,
 	"Gyro Lean: leans smaller than this many degrees count as level.", true, 0.0f, true, 20.0f );
 ConVar glean_axisscale( "glean_axisscale", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: multiplies the raw trigger axis (use if a full trigger doesn't read 1.0 with glean_debug 1).", true, 0.1f, true, 10.0f );
@@ -102,8 +102,14 @@ ConVar glean_viewroll( "glean_viewroll", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: camera roll per degree of lean (1 = match the lean, 0 = no camera tilt, -1 = opposite).", true, -2.0f, true, 2.0f );
 ConVar glean_weapontilt( "glean_weapontilt", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: 1 = the weapon tilts with the camera, 0 = it stays upright." );
+ConVar glean_filter( "glean_filter", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: adaptive smoothing (1 = on). Smooths small slow changes, passes fast leans.", true, 0.0f, true, 1.0f );
+ConVar glean_filter_min( "glean_filter_min", "1.5", FCVAR_ARCHIVE,
+	"Gyro Lean: smoothing cutoff in Hz while holding still (lower = steadier, more lag on slow rolls).", true, 0.1f, true, 30.0f );
+ConVar glean_filter_beta( "glean_filter_beta", "0.15", FCVAR_ARCHIVE,
+	"Gyro Lean: how fast smoothing drops away as the lean speeds up (higher = less lag, more jitter).", true, 0.0f, true, 5.0f );
 ConVar glean_smooth( "glean_smooth", "0", FCVAR_ARCHIVE,
-	"Gyro Lean: extra smoothing time in seconds (0 = none; the firmware already eases the return).", true, 0.0f, true, 0.5f );
+	"Gyro Lean: fixed smoothing time in seconds, used only when glean_filter is 0 (0 = none).", true, 0.0f, true, 0.5f );
 ConVar glean_debug( "glean_debug", "0", 0, "Gyro Lean: 1 = show the raw trigger axis and lean on screen." );
 ConVar glean_unbind( "glean_unbind", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: 1 = keep the triggers unbound so leaning never fires anything (the triggers only lean)." );
@@ -189,10 +195,29 @@ float GyroLean_ClientFrame( C_BasePlayer *pPlayer )
 	if ( glean_enabled.GetBool() && GyroLean_CanLean( pPlayer ) && engine->IsInGame() && !engine->IsPaused() )
 		flTarget = GyroLean_ReadTriggers( &flRaw );
 
-	float flSmooth = glean_smooth.GetFloat();
-	if ( flSmooth > 0.0f && gpGlobals->frametime > 0.0f )
-		s_flClientLean += ( flTarget - s_flClientLean ) * ( 1.0f - expf( -gpGlobals->frametime / flSmooth ) );
-	else
+	// Adaptive smoothing (One Euro filter): heavy smoothing while the lean
+	// barely moves (hides trigger steps and sensor noise), almost none while
+	// it moves fast (quick peeks stay instant).
+	float flDt = gpGlobals->frametime;
+	if ( glean_filter.GetBool() && flDt > 0.0f )
+	{
+		static float s_flPrev = 0.0f, s_flSpeed = 0.0f;
+		static bool s_bInit = false;
+		if ( !s_bInit ) { s_flPrev = flTarget; s_flSpeed = 0.0f; s_bInit = true; }
+
+		// Smoothed speed (deg/s) with a fixed 1 Hz cutoff.
+		float flRawSpeed = ( flTarget - s_flPrev ) / flDt;
+		float flTauD = 1.0f / ( 2.0f * M_PI_F * 1.0f );
+		s_flSpeed += ( flRawSpeed - s_flSpeed ) * ( flDt / ( flDt + flTauD ) );
+
+		float flCutoff = glean_filter_min.GetFloat() + glean_filter_beta.GetFloat() * fabsf( s_flSpeed );
+		float flTau = 1.0f / ( 2.0f * M_PI_F * flCutoff );
+		s_flPrev += ( flTarget - s_flPrev ) * ( flDt / ( flDt + flTau ) );
+		s_flClientLean = s_flPrev;
+	}
+	else if ( glean_smooth.GetFloat() > 0.0f && flDt > 0.0f )
+		s_flClientLean += ( flTarget - s_flClientLean ) * ( 1.0f - expf( -flDt / glean_smooth.GetFloat() ) );
+	else if ( flDt > 0.0f || !glean_filter.GetBool() )
 		s_flClientLean = flTarget;
 
 	int i = pPlayer->entindex();
