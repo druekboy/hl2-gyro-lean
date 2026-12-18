@@ -4296,7 +4296,7 @@ bool CHL2_Player::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask, tr
 		maxs = WorldAlignMaxs();
 
 		bool bHit;
-		if ( GyroLean_GetEyeOffset( this ).IsZero() )
+		if ( !GyroLean_HitboxEnabled() || GyroLean_GetEyeOffset( this ).IsZero() )
 		{
 			bHit = IntersectRayWithAACylinder( ray, WorldSpaceCenter(), maxs.x * PLAYER_HULL_REDUCTION, maxs.z - mins.z, &tr );
 		}

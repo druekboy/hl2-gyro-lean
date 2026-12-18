@@ -47,6 +47,9 @@ static bool GyroLean_CanLean( GyroLeanPlayer_t *pPlayer )
 ConVar glean_clearance( "glean_clearance", "12", FCVAR_REPLICATED | FCVAR_ARCHIVE,
 	"Gyro Lean: how close (units) a peek may bring the camera to a wall. Higher stops clipping sooner.", true, 2.0f, true, 15.0f );
 
+ConVar glean_hitbox( "glean_hitbox", "0", FCVAR_REPLICATED | FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = leaning moves where enemies aim and bends your bullet hit area (experimental). 0 = stock Half-Life 2." );
+
 Vector GyroLean_ComputeEyeOffset( GyroLeanPlayer_t *pPlayer, float flLeanDeg )
 {
 	if ( !GyroLean_CanLean( pPlayer ) || flLeanDeg == 0.0f )
@@ -326,7 +329,16 @@ void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg )
 	// bullets are first checked against, so widen that box (it only decides
 	// which shots get the detailed hit test; movement is unchanged).
 	static bool s_bWide[ MAX_PLAYERS + 1 ];
-	bool bWide = !s_vecOffset[ i ].IsZero();
+	static EHANDLE s_hChecked[ MAX_PLAYERS + 1 ];
+	if ( s_hChecked[ i ].Get() != pPlayer )
+	{
+		// New player entity (level load / save restore): start from the normal
+		// box, even if a save remembered a widened one.
+		s_hChecked[ i ] = pPlayer;
+		s_bWide[ i ] = false;
+		pPlayer->CollisionProp()->SetSurroundingBoundsType( USE_OBB_COLLISION_BOUNDS );
+	}
+	bool bWide = glean_hitbox.GetBool() && !s_vecOffset[ i ].IsZero();
 	if ( bWide != s_bWide[ i ] )
 	{
 		s_bWide[ i ] = bWide;
@@ -343,12 +355,17 @@ void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg )
 	}
 }
 
+bool GyroLean_HitboxEnabled()
+{
+	return glean_hitbox.GetBool();
+}
+
 // The body bends from about hip height (55% of eye height).
 #define GLEAN_PIVOT_FRAC 0.55f
 
 Vector GyroLean_BodyOffsetAt( const CBasePlayer *pPlayer, float flWorldZ )
 {
-	if ( !pPlayer )
+	if ( !pPlayer || !glean_hitbox.GetBool() )
 		return vec3_origin;
 	Vector vecLean = GyroLean_GetEyeOffset( pPlayer );
 	if ( vecLean.IsZero() )

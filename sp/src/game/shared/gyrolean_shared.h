@@ -50,6 +50,8 @@ void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg );
 // growing to the full eye offset at eye level (the body bends with the lean).
 // Used for where enemies aim and where bullets hit.
 Vector GyroLean_BodyOffsetAt( const CBasePlayer *pPlayer, float flWorldZ );
+// True when the leaning hit area is switched on (glean_hitbox 1).
+bool GyroLean_HitboxEnabled();
 #endif
 
 #endif // GYROLEAN_SHARED_H
