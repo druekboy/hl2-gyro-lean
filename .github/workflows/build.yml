@@ -49,6 +49,44 @@ jobs:
         devenv games.sln /upgrade
         msbuild -m -t:Rebuild -p:Configuration=Release;Platform=x86 games.sln
 
+    - name: Crash report helper (fingerprints and symbols)
+      shell: bash
+      run: |
+        cd sp/game/mod_hl2/bin
+        ls -la
+        python - <<'PY'
+        import hashlib, struct, subprocess, os, glob
+        def text_sha(path):
+            d = open(path, 'rb').read()
+            pe = struct.unpack_from('<I', d, 0x3c)[0]
+            nsec = struct.unpack_from('<H', d, pe + 6)[0]
+            optsz = struct.unpack_from('<H', d, pe + 20)[0]
+            sec = pe + 24 + optsz
+            for i in range(nsec):
+                o = sec + 40 * i
+                name = d[o:o + 8].rstrip(b'\0')
+                vsize, va, rsize, rptr = struct.unpack_from('<IIII', d, o + 8)
+                if name == b'.text':
+                    return hashlib.sha1(d[rptr:rptr + min(vsize, rsize)]).hexdigest()
+        for n in ('server', 'client'):
+            print(n, '.text sha1', text_sha(n + '.dll'))
+        addrs = '../../../../.github/crash_addrs.txt'
+        if os.path.exists(addrs):
+            sym = r'C:\Program Files\LLVM\bin\llvm-symbolizer.exe'
+            for line in open(addrs):
+                parts = line.split()
+                if len(parts) != 2:
+                    continue
+                mod, off = parts[0], int(parts[1], 16)
+                pdb = glob.glob('../../../src/game/%s/Release_mod_hl2/*.pdb' % mod) + glob.glob('%s.pdb' % mod)
+                args = [sym, '--obj=%s.dll' % mod, '--inlining', '--relative-address']
+                if pdb:
+                    args.append('--pdb=' + pdb[0])
+                out = subprocess.run(args + [hex(off)], capture_output=True, text=True)
+                print('==', mod, hex(off), pdb[:1])
+                print(out.stdout.strip() or out.stderr.strip())
+        PY
+
     - name: Package the mod folder
       shell: bash
       run: |
