@@ -7225,7 +7225,10 @@ Vector CBasePlayer::BodyTarget( const Vector &posSrc, bool bNoisy )
 	}
 	if (bNoisy)
 	{
-		return GetAbsOrigin() + (GetViewOffset() * random->RandomFloat( 0.7, 1.0 )); 
+		// Gyro Lean: the aim point follows the upper body as it leans, so
+		// enemies shoot at what sticks out from cover.
+		Vector vecTarget = GetAbsOrigin() + (GetViewOffset() * random->RandomFloat( 0.7, 1.0 ));
+		return vecTarget + GyroLean_BodyOffsetAt( this, vecTarget.z );
 	}
 	else
 	{

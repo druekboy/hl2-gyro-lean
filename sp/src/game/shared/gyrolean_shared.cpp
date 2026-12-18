@@ -274,5 +274,44 @@ void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg )
 
 	s_flLean[ i ] = flLeanDeg;
 	s_vecOffset[ i ] = GyroLean_ComputeEyeOffset( pPlayer, flLeanDeg );
+
+	// While leaning, the bent upper body reaches outside the normal box that
+	// bullets are first checked against, so widen that box (it only decides
+	// which shots get the detailed hit test; movement is unchanged).
+	static bool s_bWide[ MAX_PLAYERS + 1 ];
+	bool bWide = !s_vecOffset[ i ].IsZero();
+	if ( bWide != s_bWide[ i ] )
+	{
+		s_bWide[ i ] = bWide;
+		if ( bWide )
+		{
+			float flM = 16.0f + glean_peek.GetFloat() * 1.3f + 4.0f;
+			Vector vecMins( -flM, -flM, 0.0f ), vecMaxs( flM, flM, 76.0f );
+			pPlayer->CollisionProp()->SetSurroundingBoundsType( USE_SPECIFIED_BOUNDS, &vecMins, &vecMaxs );
+		}
+		else
+		{
+			pPlayer->CollisionProp()->SetSurroundingBoundsType( USE_OBB_COLLISION_BOUNDS );
+		}
+	}
+}
+
+// The body bends from about hip height (55% of eye height).
+#define GLEAN_PIVOT_FRAC 0.55f
+
+Vector GyroLean_BodyOffsetAt( const CBasePlayer *pPlayer, float flWorldZ )
+{
+	if ( !pPlayer )
+		return vec3_origin;
+	Vector vecLean = GyroLean_GetEyeOffset( pPlayer );
+	if ( vecLean.IsZero() )
+		return vec3_origin;
+	float flEye = pPlayer->GetViewOffset().z;
+	if ( flEye < 4.0f )
+		return vec3_origin;
+	float flPivot = flEye * GLEAN_PIVOT_FRAC;
+	float t = ( flWorldZ - pPlayer->GetAbsOrigin().z - flPivot ) / ( flEye - flPivot );
+	t = clamp( t, 0.0f, 1.3f );
+	return vecLean * t;
 }
 #endif

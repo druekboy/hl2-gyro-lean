@@ -44,6 +44,10 @@ float GyroLean_WeaponRoll();
 #else
 // Called for every user command on the server.
 void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg );
+// Sideways shift of the player's body at a world height: zero at the hips,
+// growing to the full eye offset at eye level (the body bends with the lean).
+// Used for where enemies aim and where bullets hit.
+Vector GyroLean_BodyOffsetAt( const CBasePlayer *pPlayer, float flWorldZ );
 #endif
 
 #endif // GYROLEAN_SHARED_H

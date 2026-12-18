@@ -59,6 +59,7 @@
 #include "triggers.h"
 #include "mapbase/variant_tools.h"
 #include "mapbase/protagonist_system.h"
+#include "gyrolean_shared.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -4294,7 +4295,40 @@ bool CHL2_Player::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask, tr
 		mins = WorldAlignMins();
 		maxs = WorldAlignMaxs();
 
-		if ( IntersectRayWithAACylinder( ray, WorldSpaceCenter(), maxs.x * PLAYER_HULL_REDUCTION, maxs.z - mins.z, &tr ) )
+		bool bHit;
+		if ( GyroLean_GetEyeOffset( this ).IsZero() )
+		{
+			bHit = IntersectRayWithAACylinder( ray, WorldSpaceCenter(), maxs.x * PLAYER_HULL_REDUCTION, maxs.z - mins.z, &tr );
+		}
+		else
+		{
+			// Gyro Lean: the body bends with the lean. Stack of short slices,
+			// each shifted sideways by how far that height has leaned; legs
+			// stay put, head and shoulders move out with the peek.
+			const int nSlices = 8;
+			float flHeight = maxs.z - mins.z;
+			float flSlice = flHeight / nSlices;
+			Vector vecBase = GetAbsOrigin();
+			bHit = false;
+			trace_t trBest;
+			trBest.fraction = 2.0f;
+			for ( int k = 0; k < nSlices; k++ )
+			{
+				Vector vecCenter( vecBase.x, vecBase.y, vecBase.z + mins.z + ( k + 0.5f ) * flSlice );
+				Vector vecShift = GyroLean_BodyOffsetAt( this, vecCenter.z );
+				vecCenter.x += vecShift.x;
+				vecCenter.y += vecShift.y;
+				trace_t trSlice;
+				if ( IntersectRayWithAACylinder( ray, vecCenter, maxs.x * PLAYER_HULL_REDUCTION, flSlice, &trSlice ) && trSlice.fraction < trBest.fraction )
+				{
+					trBest = trSlice;
+					bHit = true;
+				}
+			}
+			if ( bHit )
+				tr = trBest;
+		}
+		if ( bHit )
 		{
 			tr.hitbox = 0;
 			CStudioHdr *pStudioHdr = GetModelPtr( );
