@@ -97,7 +97,7 @@ ConVar glean_deadzone( "glean_deadzone", "2", FCVAR_ARCHIVE,
 ConVar glean_axisscale( "glean_axisscale", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: multiplies the raw trigger axis (use if a full trigger doesn't read 1.0 with glean_debug 1).", true, 0.1f, true, 10.0f );
 ConVar glean_joystick( "glean_joystick", "0", FCVAR_ARCHIVE,
-	"Gyro Lean: which controller to read (0 = first).", true, 0.0f, true, 3.0f );
+	"Gyro Lean: which XInput controller to read first (0-3; the first connected one from there is used).", true, 0.0f, true, 3.0f );
 ConVar glean_viewroll( "glean_viewroll", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: camera roll per degree of lean (1 = match the lean, 0 = no camera tilt, -1 = opposite).", true, -2.0f, true, 2.0f );
 ConVar glean_weapontilt( "glean_weapontilt", "1", FCVAR_ARCHIVE,
@@ -138,15 +138,28 @@ static void GyroLean_KeepTriggersFree()
 
 static float s_flClientLean = 0.0f;
 
+// In gyrolean_xinput.cpp (client only): both triggers straight from XInput.
+bool GyroLean_ReadXInputTriggers( int nPreferred, float *pflLeft, float *pflRight );
+
 static float GyroLean_ReadTriggers( float *pflRaw )
 {
-	// The engine reports both XInput triggers as one axis (Z): left trigger
-	// positive, right trigger negative. Lean right = right trigger.
-	int nJoy = clamp( glean_joystick.GetInt(), 0, MAX_JOYSTICKS - 1 );
-	float flZ = (float)inputsystem->GetAnalogValue( JOYSTICK_AXIS( nJoy, JOY_AXIS_Z ) ) / 32767.0f;
-	float flRaw = clamp( -flZ * glean_axisscale.GetFloat(), -1.0f, 1.0f );
+	// Lean right = right trigger, lean left = left trigger. Read them one by
+	// one through XInput; the engine's joystick axis merges both triggers and
+	// loses the direction, so it's only a fallback.
+	float flRaw = 0.0f;
+	float flLeft = 0.0f, flRight = 0.0f;
+	if ( GyroLean_ReadXInputTriggers( glean_joystick.GetInt(), &flLeft, &flRight ) )
+	{
+		flRaw = flRight - flLeft;
+	}
+	else
+	{
+		int nJoy = clamp( glean_joystick.GetInt(), 0, MAX_JOYSTICKS - 1 );
+		flRaw = -(float)inputsystem->GetAnalogValue( JOYSTICK_AXIS( nJoy, JOY_AXIS_Z ) ) / 32767.0f;
+	}
+	flRaw = clamp( flRaw * glean_axisscale.GetFloat(), -1.0f, 1.0f );
 	if ( pflRaw )
-		*pflRaw = flZ;
+		*pflRaw = flRaw;
 	if ( glean_swap.GetBool() )
 		flRaw = -flRaw;
 
