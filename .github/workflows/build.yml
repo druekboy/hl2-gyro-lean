@@ -80,8 +80,6 @@ jobs:
                 mod, off = parts[0], int(parts[1], 16)
                 pdb = glob.glob('../../../src/game/%s/Release_mod_hl2/*.pdb' % mod) + glob.glob('%s.pdb' % mod)
                 args = [sym, '--obj=%s.dll' % mod, '--inlining', '--relative-address']
-                if pdb:
-                    args.append('--pdb=' + pdb[0])
                 out = subprocess.run(args + [hex(off)], capture_output=True, text=True)
                 print('==', mod, hex(off), pdb[:1])
                 print(out.stdout.strip() or out.stderr.strip())
