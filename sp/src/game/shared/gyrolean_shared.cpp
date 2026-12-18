@@ -42,6 +42,9 @@ static bool GyroLean_CanLean( GyroLeanPlayer_t *pPlayer )
 	return true;
 }
 
+ConVar glean_clearance( "glean_clearance", "12", FCVAR_REPLICATED | FCVAR_ARCHIVE,
+	"Gyro Lean: how close (units) a peek may bring the camera to a wall. Higher stops clipping sooner.", true, 2.0f, true, 15.0f );
+
 Vector GyroLean_ComputeEyeOffset( GyroLeanPlayer_t *pPlayer, float flLeanDeg )
 {
 	if ( !GyroLean_CanLean( pPlayer ) || flLeanDeg == 0.0f )
@@ -62,9 +65,13 @@ Vector GyroLean_ComputeEyeOffset( GyroLeanPlayer_t *pPlayer, float flLeanDeg )
 	if ( vecWant.IsZero() )
 		return vec3_origin;
 
-	// Stop at walls: a small box from the normal eye to the peeked eye.
+	// Stop at walls: a box from the normal eye to the peeked eye. Its size is
+	// the gap kept between the camera and any wall; too small and the screen
+	// edges (which reach out further than the camera point, more so when
+	// rolled) cut into the wall and show through it.
+	float flC = glean_clearance.GetFloat();
 	trace_t tr;
-	UTIL_TraceHull( vecBase, vecBase + vecWant, Vector( -5, -5, -5 ), Vector( 5, 5, 5 ),
+	UTIL_TraceHull( vecBase, vecBase + vecWant, Vector( -flC, -flC, -6 ), Vector( flC, flC, 6 ),
 		MASK_PLAYERSOLID, pPlayer, COLLISION_GROUP_PLAYER_MOVEMENT, &tr );
 	if ( tr.startsolid || tr.allsolid )
 		return vec3_origin;
