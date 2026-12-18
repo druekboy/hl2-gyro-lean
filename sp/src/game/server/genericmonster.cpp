@@ -177,7 +177,9 @@ void CGenericNPC::Spawn()
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_OPEN_DOORS );
 
 	NPCInit();
-	if ( !HasSpawnFlags(SF_GENERICNPC_NOTSOLID) )
+	// Gyro Lean: this "placed in solid?" check is only a mapping aid, and on
+	// this engine it crashed loading d1_trainstation_05 (the crow). Skipped.
+	if ( false && !HasSpawnFlags(SF_GENERICNPC_NOTSOLID) )
 	{
 		trace_t tr;
 		UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin(), MASK_SOLID, &tr );
