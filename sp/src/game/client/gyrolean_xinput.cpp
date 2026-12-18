@@ -72,9 +72,37 @@ bool GyroLean_ReadXInputTriggers( int nPreferred, float *pflLeft, float *pflRigh
 	return false;
 }
 
+// Fills the right stick (-1..1, +y = up) of the first connected XInput
+// controller at or after nPreferred. Returns false if none is found.
+bool GyroLean_ReadXInputRightStick( int nPreferred, float *pflX, float *pflY )
+{
+	LoadXInput();
+	if ( !s_pfnGetState )
+		return false;
+
+	for ( int n = 0; n < 4; n++ )
+	{
+		DWORD idx = (DWORD)( ( nPreferred + n ) & 3 );
+		GL_XINPUT_STATE state;
+		ZeroMemory( &state, sizeof( state ) );
+		if ( s_pfnGetState( idx, &state ) == ERROR_SUCCESS )
+		{
+			*pflX = state.Gamepad.sThumbRX / 32767.0f;
+			*pflY = state.Gamepad.sThumbRY / 32767.0f;
+			return true;
+		}
+	}
+	return false;
+}
+
 #else
 
 bool GyroLean_ReadXInputTriggers( int, float *, float * )
+{
+	return false;
+}
+
+bool GyroLean_ReadXInputRightStick( int, float *, float * )
 {
 	return false;
 }
