@@ -47,8 +47,8 @@ static bool GyroLean_CanLean( GyroLeanPlayer_t *pPlayer )
 ConVar glean_clearance( "glean_clearance", "12", FCVAR_REPLICATED | FCVAR_ARCHIVE,
 	"Gyro Lean: how close (units) a peek may bring the camera to a wall. Higher stops clipping sooner.", true, 2.0f, true, 15.0f );
 
-ConVar glean_hitbox( "glean_hitbox", "0", FCVAR_REPLICATED | FCVAR_ARCHIVE,
-	"Gyro Lean: 1 = leaning moves where enemies aim and bends your bullet hit area (experimental). 0 = stock Half-Life 2." );
+ConVar glean_hitbox( "glean_hitbox", "1", FCVAR_REPLICATED | FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = leaning moves where enemies aim and bends your bullet hit area. 0 = stock Half-Life 2." );
 
 Vector GyroLean_ComputeEyeOffset( GyroLeanPlayer_t *pPlayer, float flLeanDeg )
 {
