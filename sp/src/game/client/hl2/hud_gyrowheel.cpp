@@ -64,16 +64,53 @@ ConVar glean_neck_speed( "glean_neck_speed", "520", FCVAR_ARCHIVE, "Gyro Lean: n
 ConVar glean_neck_settle( "glean_neck_settle", "0.22", FCVAR_ARCHIVE, "Gyro Lean: neck settle time (seconds).", true, 0.02f, true, 2.0f );
 ConVar glean_neck_steady( "glean_neck_steady", "0.2", FCVAR_ARCHIVE, "Gyro Lean: stick steadiness when held still (Hz, lower = steadier).", true, 0.05f, true, 20.0f );
 ConVar glean_neck_resp( "glean_neck_resp", "0.2", FCVAR_ARCHIVE, "Gyro Lean: stick responsiveness when moving.", true, 0.0f, true, 2.0f );
+ConVar glean_neck_hold( "glean_neck_hold", "0.04", FCVAR_ARCHIVE,
+	"Gyro Lean: stick wobble the neck ignores while you hold the stick still (0-0.2 of full tilt, 0 = off). Raise it if a held stick still shakes the camera.", true, 0.0f, true, 0.2f );
+ConVar glean_neck_hold_settle( "glean_neck_hold_settle", "0.5", FCVAR_ARCHIVE,
+	"Gyro Lean: while the stick is held still, seconds the neck takes to ease onto its exact (averaged) position.", true, 0.05f, true, 5.0f );
 ConVar glean_neck_deadzone( "glean_neck_deadzone", "0.12", FCVAR_ARCHIVE, "Gyro Lean: right stick dead zone (0-1).", true, 0.0f, true, 0.9f );
 
 QAngle g_angGyroAim;                             // where the gun aims (set by the view code each frame)
 static bool s_bWheelOpenNow = false;             // the wheel is using the stick
 static bool s_bNeckHold = false;                 // stick handed back from the wheel: wait for it to centre
 static float s_fY = 0, s_fP = 0, s_sVy = 0, s_sVp = 0, s_nY = 0, s_nP = 0, s_hVy = 0, s_hVp = 0;
+static float s_gX = 0, s_gY = 0, s_aX = 0, s_aY = 0; // held-stick filter (stick units)
 static int s_nNeckFrame = -1;
 
 void GyroNeck_HoldUntilCentered() { s_bNeckHold = true; }
-static void GyroNeck_Reset() { s_fY = s_fP = s_sVy = s_sVp = s_nY = s_nP = s_hVy = s_hVp = 0; }
+static void GyroNeck_Reset() { s_fY = s_fP = s_sVy = s_sVp = s_nY = s_nP = s_hVy = s_hVp = 0; s_gX = s_gY = s_aX = s_aY = 0; }
+
+// Held-stick filter, in stick units before any mapping. The stick's own wobble
+// (a few percent of travel, even when held perfectly still) is ignored: the
+// filtered stick only follows once the real stick has moved further than
+// glean_neck_hold, and then follows it 1:1 (minus that small margin), so moving
+// the stick feels just as quick. While the stick stays inside the margin, the
+// filtered stick slowly eases onto a long average of the real stick so it ends
+// up exactly where you hold it, without passing the wobble on.
+static void GyroNeck_HoldFilter( float &x, float &y, float dt )
+{
+	float R = glean_neck_hold.GetFloat();
+	if ( R <= 0.0f || dt <= 0.0f )
+	{
+		s_gX = s_aX = x; s_gY = s_aY = y;
+		return;
+	}
+	float ka = 1.0f - expf( -dt / 0.25f );
+	s_aX += ( x - s_aX ) * ka; s_aY += ( y - s_aY ) * ka;
+	float dx = x - s_gX, dy = y - s_gY, d = sqrtf( dx * dx + dy * dy );
+	if ( d > R )
+	{
+		float f = ( d - R ) / d;
+		s_gX += dx * f; s_gY += dy * f;
+		s_aX = s_gX; s_aY = s_gY; // moving: the average restarts from here
+	}
+	else
+	{
+		float kc = 1.0f - expf( -dt / glean_neck_hold_settle.GetFloat() );
+		s_gX += ( s_aX - s_gX ) * kc; s_gY += ( s_aY - s_gY ) * kc;
+	}
+	x = s_gX; y = s_gY;
+}
 
 static float GyroNeck_ReachH( C_BasePlayer *pPlayer )
 {
@@ -107,6 +144,8 @@ QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
 			float m = sqrtf( x * x + y * y ), dz = glean_neck_deadzone.GetFloat();
 			if ( s_bNeckHold && m < 0.15f )
 				s_bNeckHold = false;
+			GyroNeck_HoldFilter( x, y, dt );
+			m = sqrtf( x * x + y * y );
 			if ( !s_bWheelOpenNow && !s_bNeckHold && m > dz )
 			{
 				float r = powf( MIN( 1.0f, ( m - dz ) / ( 1.0f - dz ) ), glean_neck_curve.GetFloat() ) / m;
