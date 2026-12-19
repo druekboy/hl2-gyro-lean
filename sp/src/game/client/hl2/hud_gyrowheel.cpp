@@ -195,6 +195,9 @@ ConVar glean_sprint_stoptime( "glean_sprint_stoptime", "0.15", FCVAR_ARCHIVE,
 ConVar glean_sprint_stickzone( "glean_sprint_stickzone", "0.25", FCVAR_ARCHIVE,
 	"Gyro Lean: left stick tilt (0-1) that counts as moving for the sprint toggle.", true, 0.05f, true, 0.9f );
 
+ConVar glean_sprint_angle( "glean_sprint_angle", "60", FCVAR_ARCHIVE,
+	"Gyro Lean: a toggled sprint stops when the left stick points more than this many degrees away from straight ahead (strafing or backing off).", true, 10.0f, true, 180.0f );
+
 static bool s_bSprintOn = false, s_bSprintMoved = false;
 static float s_flSprintIdle = 0.0f, s_flSprintNotRunning = 0.0f;
 
@@ -222,12 +225,32 @@ static void GyroSprint_Frame( C_BasePlayer *pPlayer, float dt )
 		GyroSprint_Set( false );
 		return;
 	}
-	bool bMoving = false;
+	bool bMoving = false, bOffForward = false;
 	float x = 0.0f, y = 0.0f;
 	if ( GyroLean_ReadXInputLeftStick( glean_joystick.GetInt(), &x, &y ) )
-		bMoving = sqrtf( x * x + y * y ) > glean_sprint_stickzone.GetFloat();
-	if ( ::input && ( ::input->GetButtonBits( 0 ) & ( IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT ) ) )
+	{
+		float m = sqrtf( x * x + y * y );
+		if ( m > glean_sprint_stickzone.GetFloat() )
+		{
+			bMoving = true;
+			// Angle away from straight ahead (stick up): strafing too far or backing off stops the sprint
+			float flAngle = RAD2DEG( acosf( clamp( y / m, -1.0f, 1.0f ) ) );
+			if ( flAngle > glean_sprint_angle.GetFloat() )
+				bOffForward = true;
+		}
+	}
+	int nButtons = ::input ? ::input->GetButtonBits( 0 ) : 0;
+	if ( nButtons & ( IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT ) )
+	{
 		bMoving = true;
+		if ( ( nButtons & IN_BACK ) || !( nButtons & IN_FORWARD ) )
+			bOffForward = true;
+	}
+	if ( bOffForward )
+	{
+		GyroSprint_Set( false );
+		return;
+	}
 
 	if ( bMoving )
 	{
