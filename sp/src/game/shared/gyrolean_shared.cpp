@@ -5,6 +5,8 @@
 //=============================================================================//
 #include "cbase.h"
 #include "gyrolean_shared.h"
+#include "basecombatweapon_shared.h"
+#include "in_buttons.h"
 #ifdef CLIENT_DLL
 #include "c_baseplayer.h"
 #include "filesystem.h"
@@ -406,3 +408,41 @@ public:
 	}
 };
 static CGyroLeanPartitionFix s_GyroLeanPartitionFix;
+
+
+//-----------------------------------------------------------------------------
+// Aim down sights: which weapons, shared by client and server.
+//-----------------------------------------------------------------------------
+ConVar glean_ads( "glean_ads", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = hold secondary fire to aim down the sights (only weapons with no secondary fire)." );
+ConVar glean_ads_weapons( "glean_ads_weapons", "weapon_pistol weapon_357", FCVAR_ARCHIVE,
+	"Gyro Lean: weapons that aim down the sights instead of using secondary fire (space separated)." );
+ConVar glean_ads_spread( "glean_ads_spread", "0.5", FCVAR_ARCHIVE, "Gyro Lean: bullet spread while aiming, as a fraction of the normal spread.", true, 0.0f, true, 1.0f );
+
+bool GyroAds_WeaponAllowed( const CBaseCombatWeapon *pWeapon )
+{
+	if ( !pWeapon || !glean_ads.GetBool() )
+		return false;
+	const char *pszClass = pWeapon->GetWpnData().szClassName;
+	if ( !pszClass || !pszClass[0] )
+		return false;
+	int nLen = Q_strlen( pszClass );
+	const char *pszList = glean_ads_weapons.GetString();
+	for ( const char *p = Q_stristr( pszList, pszClass ); p; p = Q_stristr( p + 1, pszClass ) )
+	{
+		bool bStart = ( p == pszList ) || p[-1] == ' ' || p[-1] == ',';
+		bool bEnd = p[nLen] == '\0' || p[nLen] == ' ' || p[nLen] == ',';
+		if ( bStart && bEnd )
+			return true;
+	}
+	return false;
+}
+
+#ifndef CLIENT_DLL
+bool GyroAds_ServerAiming( const CBasePlayer *pPlayer )
+{
+	if ( !pPlayer || !pPlayer->IsAlive() || !( pPlayer->m_nButtons & IN_ATTACK2 ) )
+		return false;
+	CBaseCombatWeapon *pWeapon = pPlayer->GetActiveWeapon();
+	return pWeapon && GyroAds_WeaponAllowed( pWeapon ) && !pWeapon->m_bInReload;
+}
+#endif

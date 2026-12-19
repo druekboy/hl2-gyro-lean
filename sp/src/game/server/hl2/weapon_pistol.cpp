@@ -17,6 +17,7 @@
 #include "game.h"
 #include "vstdlib/random.h"
 #include "gamestats.h"
+#include "gyrolean_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -88,6 +89,14 @@ public:
 		{
 			// Old value
 			cone = VECTOR_CONE_4DEGREES;
+		}
+
+		// Gyro Lean: tighter while aiming down the sights
+		CBasePlayer *pPlayerOwner = ToBasePlayer( GetOwner() );
+		if ( pPlayerOwner && GyroAds_ServerAiming( pPlayerOwner ) )
+		{
+			extern ConVar glean_ads_spread;
+			cone *= glean_ads_spread.GetFloat();
 		}
 
 		return cone;

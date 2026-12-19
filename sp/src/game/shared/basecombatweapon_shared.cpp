@@ -38,6 +38,8 @@
 
 #endif
 
+#include "gyrolean_shared.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -2105,8 +2107,12 @@ void CBaseCombatWeapon::ItemPostFrame( void )
 
 	bool bFired = false;
 
+	// Gyro Lean: weapons that aim down the sights use the secondary-fire button
+	// for aiming, so it doesn't count as secondary fire for them.
+	int nGyroAttack2 = GyroAds_WeaponAllowed( this ) ? 0 : ( pOwner->m_nButtons & IN_ATTACK2 );
+
 	// Secondary attack has priority
-	if ((pOwner->m_nButtons & IN_ATTACK2) && (m_flNextSecondaryAttack <= gpGlobals->curtime))
+	if (nGyroAttack2 && (m_flNextSecondaryAttack <= gpGlobals->curtime))
 	{
 #ifdef MAPBASE
 		if (pOwner->HasSpawnFlags(SF_PLAYER_SUPPRESS_FIRING))
@@ -2222,7 +2228,7 @@ void CBaseCombatWeapon::ItemPostFrame( void )
 	// -----------------------
 	//  No buttons down
 	// -----------------------
-	if (!((pOwner->m_nButtons & IN_ATTACK) || (pOwner->m_nButtons & IN_ATTACK2) || (CanReload() && pOwner->m_nButtons & IN_RELOAD)))
+	if (!((pOwner->m_nButtons & IN_ATTACK) || nGyroAttack2 || (CanReload() && pOwner->m_nButtons & IN_RELOAD)))
 	{
 		// no fire buttons down or reloading
 		if ( !ReloadOrSwitchWeapons() && ( m_bInReload == false ) )

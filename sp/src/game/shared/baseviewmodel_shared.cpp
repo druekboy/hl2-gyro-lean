@@ -468,6 +468,10 @@ void CBaseViewModel::CalcViewModelView( CBasePlayer *owner, const Vector& eyePos
 		g_ClientVirtualReality.OverrideViewModelTransform( vmorigin, vmangles, pWeapon && pWeapon->ShouldUseLargeViewModelVROverride() );
 	}
 
+	// Gyro Lean: aim down the sights
+	if ( owner && owner->IsLocalPlayer() )
+		GyroAds_ApplyViewModel( this, eyePosition, eyeAnglesLean, vmorigin, vmangles );
+
 #ifdef MAPBASE
 	// Flip the view if we should be flipping
 	if (ShouldFlipViewModel())
