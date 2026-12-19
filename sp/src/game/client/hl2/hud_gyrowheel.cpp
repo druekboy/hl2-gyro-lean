@@ -73,6 +73,8 @@ ConVar glean_neck_hold( "glean_neck_hold", "0.04", FCVAR_ARCHIVE,
 	"Gyro Lean: stick wobble the neck ignores while you hold the stick still (0-0.2 of full tilt, 0 = off). Raise it if a held stick still shakes the camera.", true, 0.0f, true, 0.2f );
 ConVar glean_neck_hold_settle( "glean_neck_hold_settle", "0.5", FCVAR_ARCHIVE,
 	"Gyro Lean: while the stick is held still, seconds the neck takes to ease onto its exact (averaged) position.", true, 0.05f, true, 5.0f );
+ConVar glean_neck_gun( "glean_neck_gun", "0", FCVAR_ARCHIVE,
+	"Gyro Lean: 0 = the gun stays pointed where you aim while you look around, 1 = the gun turns with your head (shots still go where you aim)." );
 ConVar glean_neck_deadzone( "glean_neck_deadzone", "0.12", FCVAR_ARCHIVE, "Gyro Lean: right stick dead zone (0-1).", true, 0.0f, true, 0.9f );
 
 QAngle g_angGyroAim;                             // where the gun aims (set by the view code each frame)
@@ -471,20 +473,29 @@ void CHudGyroWheel::OnThink()
 
 	if ( glean_wheel_hold.GetBool() )
 	{
-		// Hold +glean_wheel (L2) to open; point the stick, let the stick go to pick (that closes the wheel
-		// even with the button still held). Letting go of the button first cancels. Either way the stick
-		// only goes back to the neck once it has returned to centre.
+		// Hold +glean_wheel (R2) to open and point the stick at a weapon. Letting go of the
+		// button picks the weapon the stick is pointing at; with the stick back at the
+		// centre it cancels. Letting go of the stick alone just clears the pick. After a
+		// pick the stick only goes back to the neck once it has returned to centre.
+		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 		if ( !s_bWheelButton )
 		{
-			if ( m_bOpen ) { GyroNeck_HoldUntilCentered(); Close(); }
+			if ( m_bOpen )
+			{
+				C_BaseCombatWeapon *pPick = m_hPointed.Get();
+				if ( pPlayer && pPick && flMag >= glean_wheel_release.GetFloat() && pPick != pPlayer->GetActiveWeapon() )
+				{
+					if ( pPick->CanBeSelected() ) { ::input->MakeWeaponSelection( pPick ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
+					else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
+				}
+				GyroNeck_HoldUntilCentered();
+				Close();
+			}
 			m_bUsedThisPress = false;
 			return;
 		}
-		if ( m_bUsedThisPress )
-			return;
 		BuildList();
-		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
-		if ( !pPlayer || m_nCount <= 0 ) { Close(); m_bUsedThisPress = true; return; }
+		if ( !pPlayer || m_nCount <= 0 ) { Close(); return; }
 		if ( !m_bOpen ) { m_bOpen = true; s_bWheelOpenNow = true; m_hPointed = NULL; }
 		if ( flMag >= glean_wheel_open.GetFloat() )
 		{
@@ -492,17 +503,9 @@ void CHudGyroWheel::OnThink()
 			C_BaseCombatWeapon *pNew = ( iSlice >= 0 ) ? m_hWeapons[ iSlice ].Get() : NULL;
 			if ( pNew && pNew != m_hPointed.Get() ) { m_hPointed = pNew; pPlayer->EmitSound( "Player.WeaponSelectionMoveSlot" ); }
 		}
-		else if ( flMag < glean_wheel_release.GetFloat() && m_hPointed.Get() )
+		else if ( flMag < glean_wheel_release.GetFloat() )
 		{
-			C_BaseCombatWeapon *pPick = m_hPointed.Get();
-			if ( pPick != pPlayer->GetActiveWeapon() )
-			{
-				if ( pPick->CanBeSelected() ) { ::input->MakeWeaponSelection( pPick ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
-				else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
-			}
-			GyroNeck_HoldUntilCentered();
-			Close();
-			m_bUsedThisPress = true;
+			m_hPointed = NULL; // stick let go: nothing picked (letting go of R2 now cancels)
 		}
 		return;
 	}

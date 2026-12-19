@@ -257,9 +257,13 @@ float GyroLean_ClientLean()
 
 float GyroLean_WeaponRoll()
 {
-	if ( !glean_weapontilt.GetBool() )
+	// The view angles the weapon model is placed with already include the camera
+	// roll, so the gun tilts with the camera by itself. Adding the roll again here
+	// rolled the gun twice and swung it around the screen while leaning.
+	// glean_weapontilt 0 keeps the gun upright instead (undoes the camera roll).
+	if ( glean_weapontilt.GetBool() )
 		return 0.0f;
-	return s_flClientLean * glean_viewroll.GetFloat();
+	return -s_flClientLean * glean_viewroll.GetFloat();
 }
 
 //-----------------------------------------------------------------------------

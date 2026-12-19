@@ -729,6 +729,13 @@ void CViewRender::SetUpViews()
 				{
 					view.angles[YAW] += angNeck[YAW];
 					view.angles[PITCH] = clamp( view.angles[PITCH] + angNeck[PITCH], -89.0f, 89.0f );
+					// glean_neck_gun 1: the gun turns with the head instead of staying on the aim
+					extern ConVar glean_neck_gun;
+					if ( glean_neck_gun.GetBool() )
+					{
+						ViewModelAngles[YAW] += angNeck[YAW];
+						ViewModelAngles[PITCH] = clamp( ViewModelAngles[PITCH] + angNeck[PITCH], -89.0f, 89.0f );
+					}
 				}
 			}
 
