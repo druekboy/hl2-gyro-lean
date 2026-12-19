@@ -1,0 +1,7 @@
+// Gyro Lean: referenced by Half-Life 2 code but not shipped. Uses flare1.
+"Sprite"
+{
+	"$spriteorientation" "vp_parallel"
+	"$spriteorigin" "[ 0.50 0.50 ]"
+	"$basetexture" "sprites/flare1"
+}

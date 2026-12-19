@@ -1,0 +1,7 @@
+// Gyro Lean: referenced by Half-Life 2 but not shipped. Uses HL2's smoke sprite.
+"Sprite"
+{
+	"$spriteorientation" "vp_parallel"
+	"$spriteorigin" "[ 0.50 0.50 ]"
+	"$basetexture" "sprites/smoke"
+}

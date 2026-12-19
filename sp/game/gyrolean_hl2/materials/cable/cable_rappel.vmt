@@ -1,0 +1,9 @@
+// Gyro Lean: Half-Life 2 references this rappel rope material but does not
+// ship it, which crashed the game when soldiers rappel. Uses HL2's rope texture.
+"UnlitGeneric"
+{
+	"$basetexture" "cable/rope"
+	"$vertexcolor" 1
+	"$vertexalpha" 1
+	"$nocull" 1
+}

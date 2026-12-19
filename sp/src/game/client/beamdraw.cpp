@@ -37,7 +37,10 @@ CEngineSprite *Draw_SetSpriteTexture( const model_t *pSpriteModel, int frame, in
 	IMaterial		*material;
 
 	psprite = ( CEngineSprite * )modelinfo->GetModelExtraData( pSpriteModel );
-	Assert( psprite );
+	// Gyro Lean: a beam whose sprite material failed to load (missing from the
+	// game files) has no sprite data. Skip drawing it instead of crashing.
+	if ( !psprite )
+		return NULL;
 
 	material = psprite->GetMaterial( (RenderMode_t)rendermode, frame );
 	if( !material )
