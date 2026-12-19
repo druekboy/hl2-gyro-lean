@@ -273,10 +273,6 @@ bool CEngineSprite::Init( const char *pName )
 		if ( !kv->LoadFromFile( g_pFullFileSystem, pMaterialPath, "GAME" ) )
 		{
 			Warning( "Unable to load sprite material %s!\n", pMaterialPath );
-			// Gyro Lean diagnostics: is the file there, and where?
-			char szFull[MAX_PATH] = "";
-			const char *pszWhere = g_pFullFileSystem->RelativePathToFullPath( pMaterialPath, "GAME", szFull, sizeof( szFull ) );
-			Msg( "GyroDiag sprite: exists=%d at '%s'\n", (int)g_pFullFileSystem->FileExists( pMaterialPath, "GAME" ), pszWhere ? pszWhere : "(not found)" );
 			return false;
 		}
 
