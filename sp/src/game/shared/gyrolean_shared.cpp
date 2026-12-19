@@ -379,3 +379,30 @@ Vector GyroLean_BodyOffsetAt( const CBasePlayer *pPlayer, float flWorldZ )
 	return vecLean * t;
 }
 #endif
+
+//-----------------------------------------------------------------------------
+// Engine partition fix (see gyrolean_partitionfix.cpp): after each map loads,
+// make the engine re-size its pooled search contexts for the new map.
+//-----------------------------------------------------------------------------
+int GyroLean_ResetPartitionQueryContexts();
+
+ConVar glean_partitionfix( "glean_partitionfix", "1", 0,
+	"Gyro Lean: 1 = after each map loads, refresh the engine's reusable search data so level changes don't crash." );
+
+class CGyroLeanPartitionFix : public CAutoGameSystem
+{
+public:
+	CGyroLeanPartitionFix() : CAutoGameSystem( "GyroLeanPartitionFix" ) {}
+
+	virtual void LevelInitPreEntity()
+	{
+		if ( !glean_partitionfix.GetBool() )
+			return;
+		int nReset = GyroLean_ResetPartitionQueryContexts();
+		if ( nReset < 0 )
+			Warning( "Gyro Lean: partition fix not applied (engine didn't match, code %d)\n", nReset );
+		else
+			Msg( "Gyro Lean: refreshed %d engine search contexts for this map\n", nReset );
+	}
+};
+static CGyroLeanPartitionFix s_GyroLeanPartitionFix;

@@ -707,6 +707,7 @@ $Project
 				"$SRCDIR\public\simple_physics.cpp"					\
 				"$SRCDIR\public\stringregistry.cpp"					\
 				"$SRCDIR\public\studio.cpp"							\
+				"$SRCDIR\game\shared\gyrolean_partitionfix.cpp"	\
 				"GameStats_BasicStatsFunctions.cpp"
 		{
 			$Configuration

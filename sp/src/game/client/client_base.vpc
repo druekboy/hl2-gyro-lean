@@ -555,6 +555,7 @@ $Project
 				"hud_lcd.cpp"										\
 				"in_mouse.cpp"										\
 				"gyrolean_xinput.cpp"								\
+				"$SRCDIR\game\shared\gyrolean_partitionfix.cpp"	\
 				"mumble.cpp"						\
 				"$SRCDIR\public\renamed_recvtable_compat.cpp"		\
 				"rendertexture.cpp"									
