@@ -5,6 +5,7 @@
 //=============================================================================//
 
 #include "cbase.h"
+#include "filesystem.h"
 
 #include "npc_citizen17.h"
 
@@ -746,7 +747,10 @@ void CNPC_Citizen::SelectModel()
 					  ( HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD_FEMALE ) ) ? 'f' : 0;
 
 		RemoveSpawnFlags( SF_CITIZEN_RANDOM_HEAD | SF_CITIZEN_RANDOM_HEAD_MALE | SF_CITIZEN_RANDOM_HEAD_FEMALE );
-		if( HasSpawnFlags( SF_NPC_START_EFFICIENT ) )
+		// Gyro Lean: the cheap background-citizen model isn't in Half-Life 2's
+		// files any more; without it these citizens showed up as the ERROR model.
+		// Fall through to a normal random head when it's missing.
+		if( HasSpawnFlags( SF_NPC_START_EFFICIENT ) && filesystem->FileExists( "models/humans/male_cheaple.mdl", "GAME" ) )
 		{
 			SetModelName( AllocPooledString("models/humans/male_cheaple.mdl" ) );
 			return;
