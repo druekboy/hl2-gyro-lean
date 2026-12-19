@@ -96,11 +96,6 @@ bool CHudCrosshair::ShouldDraw( void )
 	if ( pWeapon && !pWeapon->ShouldDrawCrosshair() )
 		return false;
 
-	// Gyro Lean: no crosshair while aiming down the sights (glean_ads_crosshair)
-	extern bool GyroAds_HideCrosshair();
-	if ( GyroAds_HideCrosshair() )
-		return false;
-
 #ifdef PORTAL
 	C_Portal_Player *portalPlayer = ToPortalPlayer(pPlayer);
 	if ( portalPlayer && portalPlayer->IsSuppressingCrosshair() )

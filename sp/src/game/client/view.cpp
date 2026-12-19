@@ -64,7 +64,6 @@
 QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer );
 extern QAngle g_angGyroAim;
 
-#include "gyrolean_shared.h"
 #include "tier0/memdbgon.h"
 		  
 void ToolFramework_AdjustEngineViewport( int& x, int& y, int& width, int& height );
@@ -738,9 +737,6 @@ void CViewRender::SetUpViews()
 					}
 				}
 			}
-
-			// Gyro Lean: slight zoom while aiming down the sights
-			view.fov = GyroAds_ZoomFov( view.fov );
 
 #ifdef MAPBASE
 			// Allow weapons to override viewmodel FOV

@@ -54,24 +54,4 @@ Vector GyroLean_BodyOffsetAt( const CBasePlayer *pPlayer, float flWorldZ );
 bool GyroLean_HitboxEnabled();
 #endif
 
-// ---- Aim down sights (glean_ads) -------------------------------------------
-// Weapons with no secondary fire (glean_ads_weapons, default pistol and .357)
-// aim down the sights while the secondary-fire button is held.
-#ifdef CLIENT_DLL
-class C_BaseCombatWeapon;
-class C_BaseViewModel;
-bool GyroAds_WeaponAllowed( const C_BaseCombatWeapon *pWeapon );
-// 0 = hip, 1 = fully aimed (eased).
-float GyroAds_Fraction();
-// Moves the gun model toward the sight position (called from the viewmodel).
-void GyroAds_ApplyViewModel( C_BaseViewModel *pVM, const Vector &eyePos, const QAngle &eyeAng, Vector &vmOrigin, QAngle &vmAngles );
-// Field of view with the aim zoom applied.
-float GyroAds_ZoomFov( float flFov );
-#else
-class CBaseCombatWeapon;
-bool GyroAds_WeaponAllowed( const CBaseCombatWeapon *pWeapon );
-// True while this player is aiming down the sights.
-bool GyroAds_ServerAiming( const CBasePlayer *pPlayer );
-#endif
-
 #endif // GYROLEAN_SHARED_H
