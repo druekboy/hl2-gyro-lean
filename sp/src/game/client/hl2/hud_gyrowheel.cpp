@@ -74,7 +74,7 @@ ConVar glean_neck_hold( "glean_neck_hold", "0.04", FCVAR_ARCHIVE,
 ConVar glean_neck_hold_settle( "glean_neck_hold_settle", "0.5", FCVAR_ARCHIVE,
 	"Gyro Lean: while the stick is held still, seconds the neck takes to ease onto its exact (averaged) position.", true, 0.05f, true, 5.0f );
 ConVar glean_neck_gun( "glean_neck_gun", "0", FCVAR_ARCHIVE,
-	"Gyro Lean: 0 = the gun stays pointed where you aim while you look around, 1 = the gun turns with your head (shots still go where you aim)." );
+	"Gyro Lean: while looking around with the neck, 0 = the gun keeps pointing at your aim, 1 = the gun turns with your head, in between = partly. Shots always go where you aim.", true, 0.0f, true, 1.0f );
 ConVar glean_neck_deadzone( "glean_neck_deadzone", "0.12", FCVAR_ARCHIVE, "Gyro Lean: right stick dead zone (0-1).", true, 0.0f, true, 0.9f );
 
 QAngle g_angGyroAim;                             // where the gun aims (set by the view code each frame)

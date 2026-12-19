@@ -728,13 +728,19 @@ void CViewRender::SetUpViews()
 				{
 					view.angles[YAW] += angNeck[YAW];
 					view.angles[PITCH] = clamp( view.angles[PITCH] + angNeck[PITCH], -89.0f, 89.0f );
-					// glean_neck_gun 1: the gun turns with the head instead of staying on the aim
+					// The gun keeps pointing at what you're aiming at while the head turns.
+					// The gun model is drawn with its own, narrower field of view, so turning
+					// it by the full neck angle overshot: it swung across the screen and no
+					// longer pointed at the crosshair. Squash the angle into the gun's field
+					// of view so the barrel lines up with the crosshair on screen.
+					// glean_neck_gun: 0 = gun points at the aim, 1 = gun turns with the head.
 					extern ConVar glean_neck_gun;
-					if ( glean_neck_gun.GetBool() )
-					{
-						ViewModelAngles[YAW] += angNeck[YAW];
-						ViewModelAngles[PITCH] = clamp( ViewModelAngles[PITCH] + angNeck[PITCH], -89.0f, 89.0f );
-					}
+					float flKeep = 1.0f - clamp( glean_neck_gun.GetFloat(), 0.0f, 1.0f );
+					float flK = tanf( DEG2RAD( view.fovViewmodel * 0.5f ) ) / tanf( DEG2RAD( MAX( 1.0f, view.fov ) * 0.5f ) );
+					float flGunYaw = RAD2DEG( atanf( tanf( DEG2RAD( clamp( angNeck[YAW], -85.0f, 85.0f ) ) ) * flK ) );
+					float flGunPitch = RAD2DEG( atanf( tanf( DEG2RAD( clamp( angNeck[PITCH], -85.0f, 85.0f ) ) ) * flK ) );
+					ViewModelAngles[YAW] = view.angles[YAW] - flGunYaw * flKeep;
+					ViewModelAngles[PITCH] = clamp( view.angles[PITCH] - flGunPitch * flKeep, -89.0f, 89.0f );
 				}
 			}
 
