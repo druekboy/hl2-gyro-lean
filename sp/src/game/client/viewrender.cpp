@@ -6697,10 +6697,15 @@ void CUnderWaterView::Setup( const CViewSetup &view, bool bDrawSkybox, const Vis
 		if ( pScreenOverlayVar && ( pScreenOverlayVar->IsDefined() ) )
 		{
 			char const *pOverlayName = pScreenOverlayVar->GetStringValue();
-			if ( pOverlayName[0] != '0' )						// fixme!!!
+			// Gyro Lean: on this engine an unset $underwateroverlay reads back as a
+			// vector ("[ 0 0 0 0 ]"), which was looked up as a material name, failed,
+			// and drew the missing-material checkerboard over the whole screen
+			// underwater. Only use real material names that actually load.
+			if ( pOverlayName[0] != '0' && pOverlayName[0] != '[' && pOverlayName[0] != '\0' )
 			{
-				IMaterial *pOverlayMaterial = materials->FindMaterial( pOverlayName,  TEXTURE_GROUP_OTHER );
-				m_pMainView->SetWaterOverlayMaterial( pOverlayMaterial );
+				IMaterial *pOverlayMaterial = materials->FindMaterial( pOverlayName,  TEXTURE_GROUP_OTHER, false );
+				if ( pOverlayMaterial && !pOverlayMaterial->IsErrorMaterial() )
+					m_pMainView->SetWaterOverlayMaterial( pOverlayMaterial );
 			}
 		}
 	}
