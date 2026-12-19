@@ -71,7 +71,7 @@ float GyroAds_ZoomFov( float flFov );
 class CBaseCombatWeapon;
 bool GyroAds_WeaponAllowed( const CBaseCombatWeapon *pWeapon );
 // True while this player is aiming down the sights.
-bool GyroAds_ServerAiming( CBasePlayer *pPlayer );
+bool GyroAds_ServerAiming( const CBasePlayer *pPlayer );
 #endif
 
 #endif // GYROLEAN_SHARED_H

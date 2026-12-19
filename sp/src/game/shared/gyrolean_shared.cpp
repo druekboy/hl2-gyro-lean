@@ -442,7 +442,7 @@ bool GyroAds_WeaponAllowed( const CBaseCombatWeapon *pWeapon )
 }
 
 #ifndef CLIENT_DLL
-bool GyroAds_ServerAiming( CBasePlayer *pPlayer )
+bool GyroAds_ServerAiming( const CBasePlayer *pPlayer )
 {
 	if ( !pPlayer || !pPlayer->IsAlive() || !( pPlayer->m_nButtons & IN_ATTACK2 ) )
 		return false;
