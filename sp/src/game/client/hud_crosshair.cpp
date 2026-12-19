@@ -27,6 +27,9 @@
 #endif // PORTAL
 
 // memdbgon must be the last include file in a .cpp file!!!
+bool GyroNeck_Active();
+extern QAngle g_angGyroAim;
+
 #include "tier0/memdbgon.h"
 
 ConVar crosshair( "crosshair", "1", FCVAR_ARCHIVE );
@@ -203,6 +206,18 @@ void CHudCrosshair::GetDrawPosition ( float *pX, float *pY, bool *pbBehindCamera
 			x = 0.5f * ( 1.0f + screen[0] ) * screenWidth + 0.5f;
 			y = 0.5f * ( 1.0f - screen[1] ) * screenHeight + 0.5f;
 		}
+	}
+
+	// Gyro Lean: while the neck looks away, draw the crosshair where the gun aims (pinned to the screen edge)
+	if ( GyroNeck_Active() && pPlayer && pPlayer->GetObserverMode() == OBS_MODE_NONE )
+	{
+		Vector vecFwd, screen;
+		AngleVectors( g_angGyroAim, &vecFwd );
+		bBehindCamera = ScreenTransform( curViewOrigin + vecFwd * 4096.0f, screen ) != 0;
+		x = 0.5f * ( 1.0f + clamp( screen[0], -0.96f, 0.96f ) ) * screenWidth;
+		y = 0.5f * ( 1.0f - clamp( screen[1], -0.96f, 0.96f ) ) * screenHeight;
+		*pX = x; *pY = y; *pbBehindCamera = bBehindCamera;
+		return;
 	}
 
 	// MattB - angleCrosshairOffset is the autoaim angle.

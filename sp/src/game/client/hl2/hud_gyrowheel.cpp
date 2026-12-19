@@ -38,6 +38,105 @@ ConVar glean_wheel_release( "glean_wheel_release", "0.25", FCVAR_ARCHIVE,
 ConVar glean_wheel_size( "glean_wheel_size", "0.34", FCVAR_ARCHIVE,
 	"Gyro Lean: wheel radius as a fraction of the screen height.", true, 0.15f, true, 0.48f );
 
+ConVar glean_wheel_hold( "glean_wheel_hold", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = the wheel opens only while +glean_wheel is held (bind it to your L2 key); 0 = pushing the right stick opens it." );
+
+// +glean_wheel / -glean_wheel: hold to open the weapon wheel (bind to the key your L2 sends)
+static bool s_bWheelButton = false;
+static void WheelDown() { s_bWheelButton = true; }
+static void WheelUp() { s_bWheelButton = false; }
+static ConCommand cmd_wheel_down( "+glean_wheel", WheelDown, "Gyro Lean: hold to open the weapon wheel." );
+static ConCommand cmd_wheel_up( "-glean_wheel", WheelUp, "Gyro Lean: release the weapon wheel." );
+
+//-----------------------------------------------------------------------------
+// Right stick = neck. Where the stick points is where the head wants to look
+// (region-locked, springs back with the stick). The head turns there like a
+// neck: the stick is cleaned up by an adaptive filter, then a critically
+// damped spring with a top speed moves the head. Only the camera turns; the
+// gun (viewmodel) and the aim stay where the gyro points.
+//-----------------------------------------------------------------------------
+ConVar glean_neck( "glean_neck", "1", FCVAR_ARCHIVE, "Gyro Lean: right stick looks around like a neck (1 = on)." );
+ConVar glean_neck_reach_h( "glean_neck_reach_h", "0", FCVAR_ARCHIVE,
+	"Gyro Lean: neck reach left/right in degrees (0 = far enough to see straight behind you at the screen edge).", true, 0.0f, true, 170.0f );
+ConVar glean_neck_reach_v( "glean_neck_reach_v", "70", FCVAR_ARCHIVE, "Gyro Lean: neck reach up/down in degrees.", true, 10.0f, true, 89.0f );
+ConVar glean_neck_curve( "glean_neck_curve", "1.6", FCVAR_ARCHIVE, "Gyro Lean: stick curve (1 = linear, higher = finer near the centre).", true, 1.0f, true, 4.0f );
+ConVar glean_neck_speed( "glean_neck_speed", "520", FCVAR_ARCHIVE, "Gyro Lean: neck top speed (degrees per second).", true, 30.0f, true, 3000.0f );
+ConVar glean_neck_settle( "glean_neck_settle", "0.22", FCVAR_ARCHIVE, "Gyro Lean: neck settle time (seconds).", true, 0.02f, true, 2.0f );
+ConVar glean_neck_steady( "glean_neck_steady", "0.2", FCVAR_ARCHIVE, "Gyro Lean: stick steadiness when held still (Hz, lower = steadier).", true, 0.05f, true, 20.0f );
+ConVar glean_neck_resp( "glean_neck_resp", "0.2", FCVAR_ARCHIVE, "Gyro Lean: stick responsiveness when moving.", true, 0.0f, true, 2.0f );
+ConVar glean_neck_deadzone( "glean_neck_deadzone", "0.12", FCVAR_ARCHIVE, "Gyro Lean: right stick dead zone (0-1).", true, 0.0f, true, 0.9f );
+
+QAngle g_angGyroAim;                             // where the gun aims (set by the view code each frame)
+static bool s_bWheelOpenNow = false;             // the wheel is using the stick
+static bool s_bNeckHold = false;                 // stick handed back from the wheel: wait for it to centre
+static float s_fY = 0, s_fP = 0, s_sVy = 0, s_sVp = 0, s_nY = 0, s_nP = 0, s_hVy = 0, s_hVp = 0;
+static int s_nNeckFrame = -1;
+
+void GyroNeck_HoldUntilCentered() { s_bNeckHold = true; }
+static void GyroNeck_Reset() { s_fY = s_fP = s_sVy = s_sVp = s_nY = s_nP = s_hVy = s_hVp = 0; }
+
+static float GyroNeck_ReachH( C_BasePlayer *pPlayer )
+{
+	if ( glean_neck_reach_h.GetFloat() > 0.0f )
+		return glean_neck_reach_h.GetFloat();
+	// Half-Life 2's fov is horizontal at 4:3; work out the real half-width of this screen
+	int w = 4, h = 3;
+	engine->GetScreenSize( w, h );
+	float flAspect = h > 0 ? (float)w / (float)h : 4.0f / 3.0f;
+	float flFov = pPlayer ? pPlayer->GetFOV() : 90.0f;
+	float flHalfV = atanf( tanf( DEG2RAD( flFov * 0.5f ) ) * 0.75f );
+	float flHalfH = RAD2DEG( atanf( tanf( flHalfV ) * flAspect ) );
+	return MIN( 170.0f, 180.0f - flHalfH );
+}
+
+// Offset to add to the view angles this frame (pitch, yaw; Source signs).
+QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
+{
+	if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsInAVehicle() || pPlayer->GetObserverMode() != OBS_MODE_NONE || !glean_neck.GetBool() )
+	{
+		GyroNeck_Reset();
+		return vec3_angle;
+	}
+	if ( s_nNeckFrame != gpGlobals->framecount )
+	{
+		s_nNeckFrame = gpGlobals->framecount;
+		float dt = gpGlobals->frametime;
+		float x = 0.0f, y = 0.0f, tY = 0.0f, tP = 0.0f;
+		if ( GyroLean_ReadXInputRightStick( glean_joystick.GetInt(), &x, &y ) )
+		{
+			float m = sqrtf( x * x + y * y ), dz = glean_neck_deadzone.GetFloat();
+			if ( s_bNeckHold && m < 0.15f )
+				s_bNeckHold = false;
+			if ( !s_bWheelOpenNow && !s_bNeckHold && m > dz )
+			{
+				float r = powf( MIN( 1.0f, ( m - dz ) / ( 1.0f - dz ) ), glean_neck_curve.GetFloat() ) / m;
+				tY = x * r * GyroNeck_ReachH( pPlayer );   // + = right
+				tP = y * r * glean_neck_reach_v.GetFloat(); // + = up
+			}
+		}
+		if ( dt > 0.0f )
+		{
+			// 1) adaptive filter on where the stick asks to look
+			float ad = 1.0f / ( 1.0f + 1.0f / ( 2.0f * M_PI_F * 1.0f * dt ) );
+			s_sVy += ( ( tY - s_fY ) / dt - s_sVy ) * ad;
+			s_sVp += ( ( tP - s_fP ) / dt - s_sVp ) * ad;
+			float cut = glean_neck_steady.GetFloat() + glean_neck_resp.GetFloat() * sqrtf( s_sVy * s_sVy + s_sVp * s_sVp );
+			float k = 1.0f / ( 1.0f + 1.0f / ( 2.0f * M_PI_F * cut * dt ) );
+			s_fY += ( tY - s_fY ) * k; s_fP += ( tP - s_fP ) * k;
+			// 2) the head turns there: critically damped spring with a top speed
+			float w = 4.0f / glean_neck_settle.GetFloat();
+			s_hVy += ( w * w * ( s_fY - s_nY ) - 2.0f * w * s_hVy ) * dt;
+			s_hVp += ( w * w * ( s_fP - s_nP ) - 2.0f * w * s_hVp ) * dt;
+			float hv = sqrtf( s_hVy * s_hVy + s_hVp * s_hVp ), top = glean_neck_speed.GetFloat();
+			if ( hv > top ) { s_hVy *= top / hv; s_hVp *= top / hv; }
+			s_nY += s_hVy * dt; s_nP += s_hVp * dt;
+		}
+	}
+	return QAngle( -s_nP, -s_nY, 0.0f );
+}
+
+bool GyroNeck_Active() { return fabsf( s_nY ) > 0.3f || fabsf( s_nP ) > 0.3f; }
+
 #define GW_MAX 32
 
 class CHudGyroWheel : public CHudElement, public vgui::Panel
@@ -62,6 +161,7 @@ private:
 
 	bool m_bOpen;
 	bool m_bWaitCenter;		// after switching, wait for the stick to come back first
+	bool m_bUsedThisPress;	// hold mode: already picked during this press of the wheel button
 	int m_nCount;
 	CHandle< C_BaseCombatWeapon > m_hWeapons[ GW_MAX ];
 	CHandle< C_BaseCombatWeapon > m_hPointed;
@@ -81,6 +181,7 @@ CHudGyroWheel::CHudGyroWheel( const char *pElementName ) : CHudElement( pElement
 	SetHiddenBits( HIDEHUD_PLAYERDEAD | HIDEHUD_WEAPONSELECTION );
 	m_bOpen = false;
 	m_bWaitCenter = false;
+	m_bUsedThisPress = false;
 	m_nCount = 0;
 	m_nWhiteTex = -1;
 	m_hIconFont = m_hIconGlowFont = m_hIconSmallFont = m_hTextFont = 0;
@@ -115,6 +216,7 @@ bool CHudGyroWheel::ShouldDraw()
 void CHudGyroWheel::Close()
 {
 	m_bOpen = false;
+	s_bWheelOpenNow = false;
 	m_hPointed = NULL;
 }
 
@@ -173,6 +275,44 @@ void CHudGyroWheel::OnThink()
 	}
 	float flMag = sqrtf( x * x + y * y );
 
+	if ( glean_wheel_hold.GetBool() )
+	{
+		// Hold +glean_wheel (L2) to open; point the stick, let the stick go to pick (that closes the wheel
+		// even with the button still held). Letting go of the button first cancels. Either way the stick
+		// only goes back to the neck once it has returned to centre.
+		if ( !s_bWheelButton )
+		{
+			if ( m_bOpen ) { GyroNeck_HoldUntilCentered(); Close(); }
+			m_bUsedThisPress = false;
+			return;
+		}
+		if ( m_bUsedThisPress )
+			return;
+		BuildList();
+		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+		if ( !pPlayer || m_nCount <= 0 ) { Close(); m_bUsedThisPress = true; return; }
+		if ( !m_bOpen ) { m_bOpen = true; s_bWheelOpenNow = true; m_hPointed = NULL; }
+		if ( flMag >= glean_wheel_open.GetFloat() )
+		{
+			int iSlice = SliceForAngle( RAD2DEG( atan2f( x, y ) ) );
+			C_BaseCombatWeapon *pNew = ( iSlice >= 0 ) ? m_hWeapons[ iSlice ].Get() : NULL;
+			if ( pNew && pNew != m_hPointed.Get() ) { m_hPointed = pNew; pPlayer->EmitSound( "Player.WeaponSelectionMoveSlot" ); }
+		}
+		else if ( flMag < glean_wheel_release.GetFloat() && m_hPointed.Get() )
+		{
+			C_BaseCombatWeapon *pPick = m_hPointed.Get();
+			if ( pPick != pPlayer->GetActiveWeapon() )
+			{
+				if ( pPick->CanBeSelected() ) { ::input->MakeWeaponSelection( pPick ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
+				else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
+			}
+			GyroNeck_HoldUntilCentered();
+			Close();
+			m_bUsedThisPress = true;
+		}
+		return;
+	}
+
 	if ( m_bWaitCenter )
 	{
 		if ( flMag < glean_wheel_release.GetFloat() )
@@ -191,6 +331,7 @@ void CHudGyroWheel::OnThink()
 			return;
 		}
 		m_bOpen = true;
+		s_bWheelOpenNow = true;
 		m_hPointed = NULL;
 	}
 	else

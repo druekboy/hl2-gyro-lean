@@ -61,6 +61,9 @@
 
 	
 // memdbgon must be the last include file in a .cpp file!!!
+QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer );
+extern QAngle g_angGyroAim;
+
 #include "tier0/memdbgon.h"
 		  
 void ToolFramework_AdjustEngineViewport( int& x, int& y, int& width, int& height );
@@ -716,6 +719,17 @@ void CViewRender::SetUpViews()
 			bCalcViewModelView = true;
 			ViewModelOrigin = view.origin;
 			ViewModelAngles = view.angles;
+
+			// Gyro Lean: right stick neck turns the camera (head) only; the gun and the aim stay put
+			g_angGyroAim = ViewModelAngles;
+			{
+				QAngle angNeck = GyroNeck_ViewOffset( pPlayer );
+				if ( angNeck != vec3_angle )
+				{
+					view.angles[YAW] += angNeck[YAW];
+					view.angles[PITCH] = clamp( view.angles[PITCH] + angNeck[PITCH], -89.0f, 89.0f );
+				}
+			}
 
 #ifdef MAPBASE
 			// Allow weapons to override viewmodel FOV
