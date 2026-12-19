@@ -60,6 +60,8 @@ ConVar glean_neck_reach_h( "glean_neck_reach_h", "0", FCVAR_ARCHIVE,
 	"Gyro Lean: neck reach left/right in degrees (0 = far enough to see straight behind you at the screen edge).", true, 0.0f, true, 170.0f );
 ConVar glean_neck_reach_v( "glean_neck_reach_v", "70", FCVAR_ARCHIVE, "Gyro Lean: neck reach up/down in degrees.", true, 10.0f, true, 89.0f );
 ConVar glean_neck_curve( "glean_neck_curve", "1.6", FCVAR_ARCHIVE, "Gyro Lean: stick curve (1 = linear, higher = finer near the centre).", true, 1.0f, true, 4.0f );
+ConVar glean_neck_curve_points( "glean_neck_curve_points", "", FCVAR_ARCHIVE,
+	"Gyro Lean: custom neck curve. Evenly spaced outputs (0-1) from no tilt to full tilt, e.g. \"0 0.01 0.04 ... 1\". Empty = use glean_neck_curve." );
 ConVar glean_neck_speed( "glean_neck_speed", "520", FCVAR_ARCHIVE, "Gyro Lean: neck top speed (degrees per second).", true, 30.0f, true, 3000.0f );
 ConVar glean_neck_settle( "glean_neck_settle", "0.22", FCVAR_ARCHIVE, "Gyro Lean: neck settle time (seconds).", true, 0.02f, true, 2.0f );
 ConVar glean_neck_steady( "glean_neck_steady", "0.2", FCVAR_ARCHIVE, "Gyro Lean: stick steadiness when held still (Hz, lower = steadier).", true, 0.05f, true, 20.0f );
@@ -74,6 +76,59 @@ QAngle g_angGyroAim;                             // where the gun aims (set by t
 static bool s_bWheelOpenNow = false;             // the wheel is using the stick
 static bool s_bNeckHold = false;                 // stick handed back from the wheel: wait for it to centre
 static float s_fY = 0, s_fP = 0, s_sVy = 0, s_sVp = 0, s_nY = 0, s_nP = 0, s_hVy = 0, s_hVp = 0;
+// Custom curve: smooth curve through evenly spaced points (monotone cubic,
+// same maths as the Gyro Lean curve editor page).
+static char s_szCurveCache[1024] = { 1, 0 };
+static float s_CurveY[129], s_CurveM[129];
+static int s_nCurve = 0;
+
+static void GyroNeck_ParseCurve()
+{
+	const char *psz = glean_neck_curve_points.GetString();
+	if ( !Q_strcmp( psz, s_szCurveCache ) )
+		return;
+	Q_strncpy( s_szCurveCache, psz, sizeof( s_szCurveCache ) );
+	s_nCurve = 0;
+	const char *p = psz;
+	while ( *p && s_nCurve < 129 )
+	{
+		while ( *p == ' ' || *p == ',' || *p == '\t' ) p++;
+		if ( !*p ) break;
+		char *pEnd = NULL;
+		float v = (float)strtod( p, &pEnd );
+		if ( pEnd == p ) break;
+		s_CurveY[s_nCurve++] = clamp( v, 0.0f, 1.0f );
+		p = pEnd;
+	}
+	if ( s_nCurve < 2 ) { s_nCurve = 0; return; }
+	int n = s_nCurve;
+	float h = 1.0f / ( n - 1 ), d[128];
+	for ( int k = 0; k < n - 1; k++ ) d[k] = ( s_CurveY[k + 1] - s_CurveY[k] ) / h;
+	s_CurveM[0] = d[0]; s_CurveM[n - 1] = d[n - 2];
+	for ( int k = 1; k < n - 1; k++ )
+		s_CurveM[k] = ( d[k - 1] * d[k] <= 0.0f ) ? 0.0f : ( d[k - 1] + d[k] ) * 0.5f;
+	for ( int k = 0; k < n - 1; k++ )
+	{
+		if ( d[k] == 0.0f ) { s_CurveM[k] = s_CurveM[k + 1] = 0.0f; continue; }
+		float a = s_CurveM[k] / d[k], b = s_CurveM[k + 1] / d[k], q = a * a + b * b;
+		if ( q > 9.0f ) { float t = 3.0f / sqrtf( q ); s_CurveM[k] = t * a * d[k]; s_CurveM[k + 1] = t * b * d[k]; }
+	}
+}
+
+static float GyroNeck_Curve( float s )
+{
+	GyroNeck_ParseCurve();
+	s = clamp( s, 0.0f, 1.0f );
+	if ( s_nCurve < 2 )
+		return powf( s, glean_neck_curve.GetFloat() );
+	int n = s_nCurve;
+	float h = 1.0f / ( n - 1 );
+	int k = MIN( (int)( s / h ), n - 2 );
+	float t = ( s - k * h ) / h, t2 = t * t, t3 = t2 * t;
+	return ( 2 * t3 - 3 * t2 + 1 ) * s_CurveY[k] + ( t3 - 2 * t2 + t ) * h * s_CurveM[k]
+		+ ( -2 * t3 + 3 * t2 ) * s_CurveY[k + 1] + ( t3 - t2 ) * h * s_CurveM[k + 1];
+}
+
 static float s_gX = 0, s_gY = 0, s_aX = 0, s_aY = 0; // held-stick filter (stick units)
 static int s_nNeckFrame = -1;
 
@@ -148,7 +203,7 @@ QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
 			m = sqrtf( x * x + y * y );
 			if ( !s_bWheelOpenNow && !s_bNeckHold && m > dz )
 			{
-				float r = powf( MIN( 1.0f, ( m - dz ) / ( 1.0f - dz ) ), glean_neck_curve.GetFloat() ) / m;
+				float r = GyroNeck_Curve( ( m - dz ) / ( 1.0f - dz ) ) / m;
 				tY = x * r * GyroNeck_ReachH( pPlayer );   // + = right
 				tP = y * r * glean_neck_reach_v.GetFloat(); // + = up
 			}
