@@ -141,15 +141,6 @@ int CGenericNPC::GetSoundInterests ( void )
 //=========================================================
 void CGenericNPC::Spawn()
 {
-	// Gyro Lean: a generic NPC with no model would crash the engine on its
-	// first collision trace (seen loading d1_trainstation_05). Skip it instead.
-	if ( GetModelName() == NULL_STRING || !STRING( GetModelName() )[0] )
-	{
-		Warning( "Removing %s '%s' with no model (it would crash the game).\n", GetClassname(), STRING( GetEntityName() ) );
-		UTIL_Remove( this );
-		return;
-	}
-
 	Precache();
 
 	SetModel( STRING( GetModelName() ) );

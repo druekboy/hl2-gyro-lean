@@ -1,4 +1,0 @@
-server 0x24d329
-server 0x2487f3
-server 0x214e3a
-server 0x214c56
