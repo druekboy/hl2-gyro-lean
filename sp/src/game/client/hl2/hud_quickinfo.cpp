@@ -316,6 +316,13 @@ void CHUDQuickInfo::Paint()
 		}
 	}
 
+	// Gyro Lean: with the custom crosshair on, HL2's centre mark isn't drawn,
+	// and the health/ammo brackets only if glean_xhair_brackets is 1.
+	extern ConVar glean_xhair, glean_xhair_brackets;
+	bool bCustom = glean_xhair.GetBool();
+	if ( bCustom && !glean_xhair_brackets.GetBool() )
+		return;
+
 	// Gyro Lean: crosshair visibility (glean_crosshair_*)
 	Color clrNormal = gHUD.m_clrNormal;
 	{
@@ -324,7 +331,7 @@ void CHUDQuickInfo::Paint()
 			clrNormal.SetColor( clamp( r, 0, 255 ), clamp( g, 0, 255 ), clamp( b, 0, 255 ), 255 );
 	}
 	clrNormal[3] = clamp( glean_crosshair_alpha.GetInt(), 0, 255 );
-	int nOutline = glean_crosshair_outline.GetInt();
+	int nOutline = bCustom ? 0 : glean_crosshair_outline.GetInt();
 	if ( nOutline > 0 )
 	{
 		Color clrShadow( 0, 0, 0, clrNormal[3] );
@@ -333,8 +340,9 @@ void CHUDQuickInfo::Paint()
 				if ( ox || oy )
 					m_icon_c->DrawSelf( xCenter + ox, yCenter + oy, clrShadow );
 	}
-	m_icon_c->DrawSelf( xCenter, yCenter, clrNormal );
-	int nDot = glean_crosshair_dot.GetInt();
+	if ( !bCustom )
+		m_icon_c->DrawSelf( xCenter, yCenter, clrNormal );
+	int nDot = bCustom ? 0 : glean_crosshair_dot.GetInt();
 	if ( nDot > 0 )
 	{
 		int cx = (int)( fX + 0.5f ), cy = (int)( fY + 0.5f ), h = nDot / 2;
