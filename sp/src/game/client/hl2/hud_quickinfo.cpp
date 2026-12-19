@@ -31,6 +31,10 @@ int ScreenTransform( const Vector& point, Vector& screen );
 static ConVar	hud_quickinfo( "hud_quickinfo", "1", FCVAR_ARCHIVE );
 
 extern ConVar crosshair;
+ConVar glean_crosshair_alpha( "glean_crosshair_alpha", "255", FCVAR_ARCHIVE, "Gyro Lean: crosshair opacity 0-255 (Half-Life 2's default is 138)." );
+ConVar glean_crosshair_outline( "glean_crosshair_outline", "1", FCVAR_ARCHIVE, "Gyro Lean: dark outline around the crosshair, in pixels (0 = none)." );
+ConVar glean_crosshair_dot( "glean_crosshair_dot", "0", FCVAR_ARCHIVE, "Gyro Lean: extra centre dot size in pixels (0 = none)." );
+ConVar glean_crosshair_color( "glean_crosshair_color", "", FCVAR_ARCHIVE, "Gyro Lean: crosshair colour as \"r g b\" (empty = the HUD colour)." );
 
 #define QUICKINFO_EVENT_DURATION	1.0f
 #define	QUICKINFO_BRIGHTNESS_FULL	255
@@ -312,9 +316,36 @@ void CHUDQuickInfo::Paint()
 		}
 	}
 
+	// Gyro Lean: crosshair visibility (glean_crosshair_*)
 	Color clrNormal = gHUD.m_clrNormal;
-	clrNormal[3] = 255 * scalar;
+	{
+		int r, g, b;
+		if ( sscanf( glean_crosshair_color.GetString(), "%d %d %d", &r, &g, &b ) == 3 )
+			clrNormal.SetColor( clamp( r, 0, 255 ), clamp( g, 0, 255 ), clamp( b, 0, 255 ), 255 );
+	}
+	clrNormal[3] = clamp( glean_crosshair_alpha.GetInt(), 0, 255 );
+	int nOutline = glean_crosshair_outline.GetInt();
+	if ( nOutline > 0 )
+	{
+		Color clrShadow( 0, 0, 0, clrNormal[3] );
+		for ( int ox = -nOutline; ox <= nOutline; ox++ )
+			for ( int oy = -nOutline; oy <= nOutline; oy++ )
+				if ( ox || oy )
+					m_icon_c->DrawSelf( xCenter + ox, yCenter + oy, clrShadow );
+	}
 	m_icon_c->DrawSelf( xCenter, yCenter, clrNormal );
+	int nDot = glean_crosshair_dot.GetInt();
+	if ( nDot > 0 )
+	{
+		int cx = (int)( fX + 0.5f ), cy = (int)( fY + 0.5f ), h = nDot / 2;
+		if ( nOutline > 0 )
+		{
+			vgui::surface()->DrawSetColor( 0, 0, 0, clrNormal[3] );
+			vgui::surface()->DrawFilledRect( cx - h - nOutline, cy - h - nOutline, cx - h + nDot + nOutline, cy - h + nDot + nOutline );
+		}
+		vgui::surface()->DrawSetColor( clrNormal );
+		vgui::surface()->DrawFilledRect( cx - h, cy - h, cx - h + nDot, cy - h + nDot );
+	}
 
 	if( IsX360() )
 	{

@@ -287,6 +287,24 @@ void CHudCrosshair::Paint( void )
 	int iX = (int)( x + 0.5f );
 	int iY = (int)( y + 0.5f );
 
+	// Gyro Lean: crosshair visibility (glean_crosshair_*, shared with the quick info)
+	extern ConVar glean_crosshair_alpha, glean_crosshair_outline, glean_crosshair_color;
+	{
+		int r, g, b;
+		if ( sscanf( glean_crosshair_color.GetString(), "%d %d %d", &r, &g, &b ) == 3 )
+			clr.SetColor( clamp( r, 0, 255 ), clamp( g, 0, 255 ), clamp( b, 0, 255 ), clr[3] );
+		clr[3] = MIN( clr[3], clamp( glean_crosshair_alpha.GetInt(), 0, 255 ) );
+		int nOutline = glean_crosshair_outline.GetInt();
+		if ( nOutline > 0 && clr[3] > 0 )
+		{
+			Color clrShadow( 0, 0, 0, clr[3] );
+			for ( int ox = -nOutline; ox <= nOutline; ox++ )
+				for ( int oy = -nOutline; oy <= nOutline; oy++ )
+					if ( ox || oy )
+						m_pCrosshair->DrawSelfCropped( iX-(iWidth/2)+ox, iY-(iHeight/2)+oy, 0, 0, iTextureW, iTextureH, iWidth, iHeight, clrShadow );
+		}
+	}
+
 	m_pCrosshair->DrawSelfCropped (
 		iX-(iWidth/2), iY-(iHeight/2),
 		0, 0,
