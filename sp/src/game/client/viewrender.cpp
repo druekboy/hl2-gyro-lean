@@ -6669,6 +6669,28 @@ void CUnderWaterView::Setup( const CViewSetup &view, bool bDrawSkybox, const Vis
 	CalcWaterEyeAdjustments( fogInfo, m_waterHeight, m_waterZAdjust, m_bSoftwareUserClipPlane );
 
 	IMaterial *pWaterMaterial = fogInfo.m_pFogVolumeMaterial;
+	// Gyro Lean diagnostics: report what the underwater view is drawing with (once per material)
+	{
+		static IMaterial *s_pLastReported = NULL;
+		if ( pWaterMaterial != s_pLastReported )
+		{
+			s_pLastReported = pWaterMaterial;
+			IMaterialVar *pOv = pWaterMaterial ? pWaterMaterial->FindVar( "$underwateroverlay", NULL, false ) : NULL;
+			ITexture *pRefr = materials->FindTexture( "_rt_WaterRefraction", TEXTURE_GROUP_RENDER_TARGET, false );
+			Msg( "GyroDiag underwater: fog material '%s' error=%d shader=%s overlay='%s' dxlevel=%d refractRT=%s\n",
+				pWaterMaterial ? pWaterMaterial->GetName() : "(none)",
+				pWaterMaterial ? (int)pWaterMaterial->IsErrorMaterial() : -1,
+				pWaterMaterial ? pWaterMaterial->GetShaderName() : "-",
+				( pOv && pOv->IsDefined() ) ? pOv->GetStringValue() : "",
+				engine->GetDXSupportLevel(),
+				!pRefr ? "missing" : ( pRefr->IsError() ? "error" : "ok" ) );
+			if ( pOv && pOv->IsDefined() )
+			{
+				IMaterial *pOvMat = materials->FindMaterial( pOv->GetStringValue(), TEXTURE_GROUP_OTHER, false );
+				Msg( "GyroDiag underwater: overlay material error=%d shader=%s\n", pOvMat ? (int)pOvMat->IsErrorMaterial() : -1, pOvMat ? pOvMat->GetShaderName() : "-" );
+			}
+		}
+	}
 	if (engine->GetDXSupportLevel() >= 90 )					// screen voerlays underwater are a dx9 feature
 	{
 		IMaterialVar *pScreenOverlayVar = pWaterMaterial->FindVar( "$underwateroverlay", NULL, false );
