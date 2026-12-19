@@ -17,8 +17,6 @@
 #include "iclientmode.h"
 #include "iinput.h"
 #include "c_baseplayer.h"
-#include "c_basehlplayer.h"
-#include "in_buttons.h"
 #include "c_basecombatweapon.h"
 #include <vgui_controls/Panel.h>
 #include <vgui/ISurface.h>
@@ -30,7 +28,6 @@
 using namespace vgui;
 
 bool GyroLean_ReadXInputRightStick( int nPreferred, float *pflX, float *pflY );
-bool GyroLean_ReadXInputLeftStick( int nPreferred, float *pflX, float *pflY );
 extern ConVar glean_joystick;
 
 ConVar glean_wheel( "glean_wheel", "1", FCVAR_ARCHIVE, "Gyro Lean: right stick weapon wheel (1 = on)." );
@@ -184,83 +181,9 @@ static float GyroNeck_ReachH( C_BasePlayer *pPlayer )
 	return MIN( 170.0f, 180.0f - flHalfH );
 }
 
-//-----------------------------------------------------------------------------
-// Sprint toggle: glean_sprint_toggle starts / stops sprinting (+speed / -speed).
-// It switches itself off when you stop moving (left stick centred and no
-// movement keys for glean_sprint_stoptime), and when sprinting ends on its own
-// (suit power ran out), so the next click always starts a sprint.
-//-----------------------------------------------------------------------------
-ConVar glean_sprint_stoptime( "glean_sprint_stoptime", "0.15", FCVAR_ARCHIVE,
-	"Gyro Lean: seconds without movement before a toggled sprint switches off.", true, 0.0f, true, 2.0f );
-ConVar glean_sprint_stickzone( "glean_sprint_stickzone", "0.25", FCVAR_ARCHIVE,
-	"Gyro Lean: left stick tilt (0-1) that counts as moving for the sprint toggle.", true, 0.05f, true, 0.9f );
-
-static bool s_bSprintOn = false, s_bSprintMoved = false;
-static float s_flSprintIdle = 0.0f, s_flSprintNotRunning = 0.0f;
-
-static void GyroSprint_Set( bool bOn )
-{
-	if ( bOn == s_bSprintOn )
-		return;
-	s_bSprintOn = bOn;
-	s_bSprintMoved = false;
-	s_flSprintIdle = s_flSprintNotRunning = 0.0f;
-	engine->ClientCmd_Unrestricted( bOn ? "+speed\n" : "-speed\n" );
-}
-
-CON_COMMAND( glean_sprint_toggle, "Gyro Lean: start sprinting, or stop if already sprinting." )
-{
-	GyroSprint_Set( !s_bSprintOn );
-}
-
-static void GyroSprint_Frame( C_BasePlayer *pPlayer, float dt )
-{
-	if ( !s_bSprintOn )
-		return;
-	if ( !pPlayer || !pPlayer->IsAlive() )
-	{
-		GyroSprint_Set( false );
-		return;
-	}
-	bool bMoving = false;
-	float x = 0.0f, y = 0.0f;
-	if ( GyroLean_ReadXInputLeftStick( glean_joystick.GetInt(), &x, &y ) )
-		bMoving = sqrtf( x * x + y * y ) > glean_sprint_stickzone.GetFloat();
-	if ( ::input && ( ::input->GetButtonBits( 0 ) & ( IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT ) ) )
-		bMoving = true;
-
-	if ( bMoving )
-	{
-		s_bSprintMoved = true;
-		s_flSprintIdle = 0.0f;
-		// Moving but not sprinting for a while: suit power ran out.
-		C_BaseHLPlayer *pHL = dynamic_cast< C_BaseHLPlayer * >( pPlayer );
-		if ( pHL && !pHL->IsSprinting() )
-		{
-			s_flSprintNotRunning += dt;
-			if ( s_flSprintNotRunning > 0.4f )
-				GyroSprint_Set( false );
-		}
-		else
-			s_flSprintNotRunning = 0.0f;
-	}
-	else if ( s_bSprintMoved )
-	{
-		s_flSprintIdle += dt;
-		if ( s_flSprintIdle >= glean_sprint_stoptime.GetFloat() )
-			GyroSprint_Set( false );
-	}
-}
-
 // Offset to add to the view angles this frame (pitch, yaw; Source signs).
 QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
 {
-	static int s_nSprintFrame = -1;
-	if ( s_nSprintFrame != gpGlobals->framecount )
-	{
-		s_nSprintFrame = gpGlobals->framecount;
-		GyroSprint_Frame( pPlayer, gpGlobals->frametime );
-	}
 	if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsInAVehicle() || pPlayer->GetObserverMode() != OBS_MODE_NONE || !glean_neck.GetBool() )
 	{
 		GyroNeck_Reset();

@@ -95,30 +95,7 @@ bool GyroLean_ReadXInputRightStick( int nPreferred, float *pflX, float *pflY )
 	return false;
 }
 
-bool GyroLean_ReadXInputLeftStick( int nPreferred, float *pflX, float *pflY )
-{
-	LoadXInput();
-	if ( !s_pfnGetState )
-		return false;
-
-	for ( int n = 0; n < 4; n++ )
-	{
-		DWORD idx = (DWORD)( ( nPreferred + n ) & 3 );
-		GL_XINPUT_STATE state;
-		ZeroMemory( &state, sizeof( state ) );
-		if ( s_pfnGetState( idx, &state ) == ERROR_SUCCESS )
-		{
-			*pflX = state.Gamepad.sThumbLX / 32767.0f;
-			*pflY = state.Gamepad.sThumbLY / 32767.0f;
-			return true;
-		}
-	}
-	return false;
-}
-
 #else
-
-bool GyroLean_ReadXInputLeftStick( int, float *, float * ) { return false; }
 
 bool GyroLean_ReadXInputTriggers( int, float *, float * )
 {
