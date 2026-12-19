@@ -184,6 +184,11 @@ bool CHUDQuickInfo::ShouldDraw( void )
 	if ( !crosshair.GetBool() && !IsX360() )
 		return false;
 
+	// Gyro Lean: hidden while aiming down the sights, like the crosshair
+	extern bool GyroAds_HideCrosshair();
+	if ( GyroAds_HideCrosshair() )
+		return false;
+
 	return ( CHudElement::ShouldDraw() && !engine->IsDrawingLoadingImage() );
 }
 
