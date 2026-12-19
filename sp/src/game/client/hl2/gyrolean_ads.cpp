@@ -25,6 +25,7 @@
 
 ConVar glean_ads_time( "glean_ads_time", "0.2", FCVAR_ARCHIVE, "Gyro Lean: seconds to raise the gun to the sights.", true, 0.01f, true, 2.0f );
 ConVar glean_ads_zoom( "glean_ads_zoom", "1.2", FCVAR_ARCHIVE, "Gyro Lean: zoom while aiming down the sights (1 = none).", true, 1.0f, true, 4.0f );
+ConVar glean_ads_mindist( "glean_ads_mindist", "14", FCVAR_ARCHIVE, "Gyro Lean: closest the muzzle may come to the eye while aiming (stops the gun clipping).", true, 0.0f, true, 64.0f );
 ConVar glean_ads_crosshair( "glean_ads_crosshair", "0", FCVAR_ARCHIVE, "Gyro Lean: 1 = keep the crosshair while aiming down the sights." );
 
 // Per-weapon fine tuning, for the weapon in your hands. glean_ads_save stores them.
@@ -154,8 +155,16 @@ static void GyroAds_SampleMuzzle( C_BaseViewModel *pVM )
 		iAtt = 1;
 	Vector vecPos;
 	QAngle angAtt;
-	if ( !pVM->GetAttachment( iAtt, vecPos, angAtt ) )
+	bool bOk = pVM->GetAttachment( iAtt, vecPos, angAtt );
+	// Reading the attachment set the gun's bones up for last frame's position;
+	// throw that away so this frame draws from the new position (otherwise the
+	// gun lags a frame behind and ghosts when you move).
+	pVM->InvalidateBoneCache();
+	if ( !bOk )
 		return;
+	// Viewmodel attachments come back squashed to match the world's wider field
+	// of view; undo that to get the real position on the gun model.
+	pVM->UncorrectViewModelAttachment( vecPos );
 	const matrix3x4_t &toWorld = pVM->EntityToWorldTransform();
 	Vector vecLocal, vecFwd, vecDirLocal;
 	VectorITransform( vecPos, toWorld, vecLocal );
@@ -212,6 +221,8 @@ void GyroAds_ApplyViewModel( C_BaseViewModel *pVM, const Vector &eyePos, const Q
 	Vector vecTarget( vecTurned.x + glean_ads_forward.GetFloat(),
 					  -glean_ads_right.GetFloat(),
 					  -glean_ads_height.GetFloat() + glean_ads_up.GetFloat() );
+	// Never pull the barrel so close that the gun clips through the camera
+	vecTarget.x = MAX( vecTarget.x, glean_ads_mindist.GetFloat() );
 	Vector vecShift = vecTarget - vecTurned;
 
 	// Sight pose in the world (from the un-bobbed eye)
