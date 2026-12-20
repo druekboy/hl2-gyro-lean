@@ -278,33 +278,8 @@ static void GyroSprint_Frame( C_BasePlayer *pPlayer, float dt )
 }
 
 // Offset to add to the view angles this frame (pitch, yaw; Source signs).
-// The engine re-applies its Xbox controller layout whenever the controller is
-// (re)connected, which maps the right stick back to camera look/turn on top of
-// the neck. While the neck (or the wheel) owns the right stick, keep those two
-// axes unmapped.
-static void GyroNeck_KeepStickFree()
-{
-	static float s_flNextCheck = 0.0f;
-	if ( gpGlobals->realtime < s_flNextCheck )
-		return;
-	s_flNextCheck = gpGlobals->realtime + 0.5f;
-	if ( !glean_neck.GetBool() )
-		return;
-	static ConVarRef joy_advaxisr( "joy_advaxisr" ), joy_advaxisu( "joy_advaxisu" );
-	if ( !joy_advaxisr.IsValid() || !joy_advaxisu.IsValid() )
-		return;
-	if ( joy_advaxisr.GetInt() != 0 || joy_advaxisu.GetInt() != 0 )
-	{
-		joy_advaxisr.SetValue( 0 );
-		joy_advaxisu.SetValue( 0 );
-		engine->ClientCmd_Unrestricted( "joyadvancedupdate\n" );
-		DevMsg( "Gyro Lean: right stick unmapped from camera look (the neck uses it)\n" );
-	}
-}
-
 QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
 {
-	GyroNeck_KeepStickFree();
 	static int s_nSprintFrame = -1;
 	if ( s_nSprintFrame != gpGlobals->framecount )
 	{
