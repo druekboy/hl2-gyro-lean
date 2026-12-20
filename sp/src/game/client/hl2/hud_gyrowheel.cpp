@@ -347,6 +347,8 @@ public:
 	virtual void OnThink();
 	virtual void Paint();
 	virtual void Reset() { Close(); }
+	// Right stick click while the wheel is open: close it (the crowbar is picked by the command).
+	void CloseForCrowbar() { if ( m_bOpen ) { GyroNeck_HoldUntilCentered(); Close(); m_bUsedThisPress = true; } }
 
 private:
 	void BuildList();
@@ -371,6 +373,45 @@ private:
 
 DECLARE_HUDELEMENT( CHudGyroWheel );
 
+static CHudGyroWheel *s_pGyroWheel = NULL;
+
+static bool GyroWheel_IsCrowbar( C_BaseCombatWeapon *pWeapon )
+{
+	return pWeapon && !Q_stricmp( pWeapon->GetWpnData().szClassName, "weapon_crowbar" );
+}
+
+static C_BaseCombatWeapon *GyroWheel_FindCrowbar( C_BasePlayer *pPlayer )
+{
+	if ( !pPlayer )
+		return NULL;
+	for ( int i = 0; i < MAX_WEAPONS; i++ )
+	{
+		C_BaseCombatWeapon *pWeapon = pPlayer->GetWeapon( i );
+		if ( GyroWheel_IsCrowbar( pWeapon ) )
+			return pWeapon;
+	}
+	return NULL;
+}
+
+// Crowbar on the right stick click (bind it to JOY10). Works any time; while the
+// weapon wheel is open it also closes the wheel (the crowbar sits in its centre).
+CON_COMMAND( glean_crowbar, "Gyro Lean: take out the crowbar (and close the weapon wheel if it's open)." )
+{
+	if ( s_pGyroWheel )
+		s_pGyroWheel->CloseForCrowbar();
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsInAVehicle() )
+		return;
+	C_BaseCombatWeapon *pCrowbar = GyroWheel_FindCrowbar( pPlayer );
+	if ( !pCrowbar || pCrowbar == pPlayer->GetActiveWeapon() )
+		return;
+	if ( pCrowbar->CanBeSelected() )
+	{
+		::input->MakeWeaponSelection( pCrowbar );
+		pPlayer->EmitSound( "Player.WeaponSelected" );
+	}
+}
+
 CHudGyroWheel::CHudGyroWheel( const char *pElementName ) : CHudElement( pElementName ), BaseClass( NULL, "HudGyroWheel" )
 {
 	SetParent( g_pClientMode->GetViewport() );
@@ -383,6 +424,7 @@ CHudGyroWheel::CHudGyroWheel( const char *pElementName ) : CHudElement( pElement
 	m_hIconFont = m_hIconGlowFont = m_hIconSmallFont = m_hTextFont = 0;
 	SetMouseInputEnabled( false );
 	SetKeyBoardInputEnabled( false );
+	s_pGyroWheel = this;
 }
 
 void CHudGyroWheel::ApplySchemeSettings( vgui::IScheme *pScheme )
@@ -428,6 +470,8 @@ void CHudGyroWheel::BuildList()
 		C_BaseCombatWeapon *pWeapon = pPlayer->GetWeapon( i );
 		if ( !pWeapon || !pWeapon->VisibleInWeaponSelection() )
 			continue;
+		if ( GyroWheel_IsCrowbar( pWeapon ) )
+			continue; // the crowbar sits in the centre (right stick click)
 		m_hWeapons[ m_nCount++ ] = pWeapon;
 	}
 
@@ -494,6 +538,8 @@ void CHudGyroWheel::OnThink()
 			m_bUsedThisPress = false;
 			return;
 		}
+		if ( m_bUsedThisPress )
+			return; // crowbar picked with the stick click: stay closed until R2 is let go
 		BuildList();
 		if ( !pPlayer || m_nCount <= 0 ) { Close(); return; }
 		if ( !m_bOpen ) { m_bOpen = true; s_bWheelOpenNow = true; m_hPointed = NULL; }
@@ -685,6 +731,11 @@ void CHudGyroWheel::Paint()
 		int iy = cy - (int)( cosf( a ) * flMid );
 		DrawIcon( pWeapon, ix, iy, flArc, bPointed, pWeapon->CanBeSelected() ? clrIcon : clrEmpty );
 	}
+
+	// Crowbar in the centre: click the right stick to take it out.
+	C_BaseCombatWeapon *pCrowbar = GyroWheel_FindCrowbar( pPlayer );
+	if ( pCrowbar )
+		DrawIcon( pCrowbar, cx, cy - (int)( flInner * 0.55f ), flInner * 0.9f, pCrowbar == pActive, clrIcon );
 
 	// Name and ammo of the weapon pointed at (or the one in hand) in the middle.
 	C_BaseCombatWeapon *pInfo = pPointed ? pPointed : pActive;
