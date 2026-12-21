@@ -517,41 +517,35 @@ void CHudGyroWheel::OnThink()
 
 	if ( glean_wheel_hold.GetBool() )
 	{
-		// Hold +glean_wheel (R2) to open and point the stick at a weapon. Letting go of the
-		// button picks the weapon the stick is pointing at; with the stick back at the
-		// centre it cancels. Letting go of the stick alone just clears the pick. After a
-		// pick the stick only goes back to the neck once it has returned to centre.
+		// Hold +glean_wheel (R2) to open the wheel. Tilting the right stick toward a
+		// weapon takes it out straight away and closes the wheel; it stays closed until
+		// R2 is let go. Letting go of R2 without touching the stick just closes it.
+		// After a pick the stick only goes back to the neck once it has returned to centre.
 		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 		if ( !s_bWheelButton )
 		{
 			if ( m_bOpen )
-			{
-				C_BaseCombatWeapon *pPick = m_hPointed.Get();
-				if ( pPlayer && pPick && flMag >= glean_wheel_release.GetFloat() && pPick != pPlayer->GetActiveWeapon() )
-				{
-					if ( pPick->CanBeSelected() ) { ::input->MakeWeaponSelection( pPick ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
-					else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
-				}
-				GyroNeck_HoldUntilCentered();
 				Close();
-			}
 			m_bUsedThisPress = false;
 			return;
 		}
 		if ( m_bUsedThisPress )
-			return; // crowbar picked with the stick click: stay closed until R2 is let go
+			return; // already picked during this press of R2
 		BuildList();
 		if ( !pPlayer || m_nCount <= 0 ) { Close(); return; }
 		if ( !m_bOpen ) { m_bOpen = true; s_bWheelOpenNow = true; m_hPointed = NULL; }
 		if ( flMag >= glean_wheel_open.GetFloat() )
 		{
 			int iSlice = SliceForAngle( RAD2DEG( atan2f( x, y ) ) );
-			C_BaseCombatWeapon *pNew = ( iSlice >= 0 ) ? m_hWeapons[ iSlice ].Get() : NULL;
-			if ( pNew && pNew != m_hPointed.Get() ) { m_hPointed = pNew; pPlayer->EmitSound( "Player.WeaponSelectionMoveSlot" ); }
-		}
-		else if ( flMag < glean_wheel_release.GetFloat() )
-		{
-			m_hPointed = NULL; // stick let go: nothing picked (letting go of R2 now cancels)
+			C_BaseCombatWeapon *pPick = ( iSlice >= 0 ) ? m_hWeapons[ iSlice ].Get() : NULL;
+			if ( pPick && pPick != pPlayer->GetActiveWeapon() )
+			{
+				if ( pPick->CanBeSelected() ) { ::input->MakeWeaponSelection( pPick ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
+				else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
+			}
+			GyroNeck_HoldUntilCentered();
+			Close();
+			m_bUsedThisPress = true;
 		}
 		return;
 	}
