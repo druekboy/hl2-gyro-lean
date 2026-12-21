@@ -424,6 +424,7 @@ private:
 	bool m_bOpen;
 	bool m_bWaitCenter;		// after switching, wait for the stick to come back first
 	bool m_bUsedThisPress;	// hold mode: already picked during this press of the wheel button
+	bool m_bCrowbarOnly;	// R2 held with only the crowbar carried (no wheel shown)
 	int m_nCount;
 	CHandle< C_BaseCombatWeapon > m_hWeapons[ GW_MAX ];
 	CHandle< C_BaseCombatWeapon > m_hPointed;
@@ -483,6 +484,7 @@ CHudGyroWheel::CHudGyroWheel( const char *pElementName ) : CHudElement( pElement
 	m_bOpen = false;
 	m_bWaitCenter = false;
 	m_bUsedThisPress = false;
+	m_bCrowbarOnly = false;
 	m_nCount = 0;
 	m_nWhiteTex = -1;
 	m_hIconFont = m_hIconGlowFont = m_hIconSmallFont = m_hTextFont = 0;
@@ -535,7 +537,7 @@ void CHudGyroWheel::BuildList()
 		if ( !pWeapon || !pWeapon->VisibleInWeaponSelection() )
 			continue;
 		if ( GyroWheel_IsCrowbar( pWeapon ) )
-			continue; // the crowbar sits in the centre (right stick click)
+			continue; // the crowbar sits in the centre (tap R2 without moving the stick)
 		m_hWeapons[ m_nCount++ ] = pWeapon;
 	}
 
@@ -597,21 +599,41 @@ void CHudGyroWheel::OnThink()
 		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 		if ( !s_bWheelButton )
 		{
-			if ( m_bOpen )
+			if ( m_bOpen || m_bCrowbarOnly )
 			{
 				if ( pPlayer && m_hPointed.Get() )
 				{
 					PickPointed( pPlayer );
 					GyroNeck_HoldUntilCentered(); // don't let the stick coming back swing the neck
 				}
+				else if ( pPlayer )
+				{
+					// R2 pressed and let go without moving the stick: take out the crowbar
+					// (it sits in the centre of the wheel).
+					C_BaseCombatWeapon *pCrowbar = GyroWheel_FindCrowbar( pPlayer );
+					if ( pCrowbar && pCrowbar != pPlayer->GetActiveWeapon() )
+					{
+						if ( pCrowbar->CanBeSelected() ) { ::input->MakeWeaponSelection( pCrowbar ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
+						else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
+					}
+				}
 				Close();
 			}
+			m_bCrowbarOnly = false;
 			m_bUsedThisPress = false;
 			return;
 		}
 		if ( m_bUsedThisPress )
 			return; // already picked during this press of R2
 		BuildList();
+		if ( pPlayer && m_nCount <= 0 && !m_bOpen )
+		{
+			// Nothing but the crowbar: no wheel to show, but a tap of R2 (stick left
+			// alone) still takes the crowbar out on release.
+			if ( flMag >= glean_wheel_open.GetFloat() ) { m_bCrowbarOnly = false; m_bUsedThisPress = true; }
+			else m_bCrowbarOnly = true;
+			return;
+		}
 		if ( !pPlayer || m_nCount <= 0 ) { Close(); return; }
 		if ( !m_bOpen ) { m_bOpen = true; s_bWheelOpenNow = true; m_hPointed = NULL; }
 		if ( flMag >= glean_wheel_open.GetFloat() )
