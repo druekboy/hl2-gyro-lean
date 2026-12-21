@@ -1164,12 +1164,6 @@ void CInput::CreateMove ( int sequence_number, float input_sample_frametime, boo
 	cmd->impulse = in_impulse;
 	in_impulse = 0;
 
-	// Gyro Lean: gyro steering replaces the left stick's sideways input while driving.
-	{
-		extern void GyroDrive_Apply( CUserCmd *cmd );
-		GyroDrive_Apply( cmd );
-	}
-
 	// Gyro Lean: send the current lean to the server.
 	cmd->gyrolean = GyroLean_ClientLean();
 

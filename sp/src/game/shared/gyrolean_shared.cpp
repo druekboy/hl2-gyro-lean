@@ -253,16 +253,6 @@ float GyroLean_ClientLean()
 	return s_flClientLean;
 }
 
-// Controller roll in degrees (+ = right), straight from the triggers, for steering.
-float GyroLean_SteerDegrees()
-{
-	float flRaw = 0.0f;
-	GyroLean_ReadTriggers( &flRaw );
-	if ( glean_swap.GetBool() )
-		flRaw = -flRaw;
-	return flRaw * glean_fullscale.GetFloat();
-}
-
 float GyroLean_WeaponRoll()
 {
 	// The view angles the weapon model is placed with already include the camera

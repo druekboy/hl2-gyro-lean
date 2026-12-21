@@ -20,8 +20,6 @@
 #include "c_basehlplayer.h"
 #include "in_buttons.h"
 #include "c_basecombatweapon.h"
-#include "c_prop_vehicle.h"
-#include "usercmd.h"
 #include <vgui_controls/Panel.h>
 #include <vgui/ISurface.h>
 #include <vgui/ILocalize.h>
@@ -461,32 +459,6 @@ static C_BaseCombatWeapon *GyroWheel_FindCrowbar( C_BasePlayer *pPlayer )
 
 // Crowbar on the right stick click (bind it to JOY10). Works any time; while the
 // weapon wheel is open it also closes the wheel (the crowbar sits in its centre).
-//-----------------------------------------------------------------------------
-// Gyro driving: in the buggy and the airboat, tilting the controller (the same
-// roll the firmware sends on the triggers for leaning) steers. Level = straight.
-// The left stick's sideways input is ignored; its forward/back stays the throttle.
-//-----------------------------------------------------------------------------
-ConVar glean_drive_gyro( "glean_drive_gyro", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = in the buggy and airboat, tilting the controller steers (left stick X does nothing)." );
-ConVar glean_drive_lock( "glean_drive_lock", "45", FCVAR_ARCHIVE, "Gyro Lean: degrees of controller tilt for full steering lock (the firmware sends up to 45)." );
-
-float GyroLean_SteerDegrees(); // gyrolean_shared.cpp
-
-bool GyroDrive_Active()
-{
-	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( !glean_drive_gyro.GetBool() || !pPlayer || !pPlayer->IsAlive() || !pPlayer->IsInAVehicle() || !pPlayer->GetVehicle() )
-		return false;
-	return dynamic_cast< C_PropVehicleDriveable * >( pPlayer->GetVehicle()->GetVehicleEnt() ) != NULL;
-}
-
-void GyroDrive_Apply( CUserCmd *cmd )
-{
-	if ( !GyroDrive_Active() )
-		return;
-	float flLock = MAX( 1.0f, glean_drive_lock.GetFloat() );
-	cmd->sidemove = 400.0f * clamp( GyroLean_SteerDegrees() / flLock, -1.0f, 1.0f ); // 400 = the vehicles' full stick
-}
-
 CON_COMMAND( glean_crowbar, "Gyro Lean: take out the crowbar (and close the weapon wheel if it's open)." )
 {
 	if ( s_pGyroWheel )
