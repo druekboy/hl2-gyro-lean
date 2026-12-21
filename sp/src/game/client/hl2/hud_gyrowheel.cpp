@@ -142,7 +142,8 @@ static float GyroNeck_Curve( float s )
 static float s_gX = 0, s_gY = 0, s_aX = 0, s_aY = 0; // held-stick filter (stick units)
 static int s_nNeckFrame = -1;
 
-void GyroNeck_HoldUntilCentered() { s_bNeckHold = true; }
+static float s_flNeckHoldIn = 0.0f; // seconds the stick has stayed centred during a hold
+void GyroNeck_HoldUntilCentered() { s_bNeckHold = true; s_flNeckHoldIn = 0.0f; }
 // Low-pass for the neck's stick input (2nd-order Butterworth, the same filter the
 // firmware used to run on the right stick). Only the neck goes through it.
 struct GyroNeckLP { float x1, x2, y1, y2; };
@@ -337,8 +338,19 @@ QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
 		if ( GyroLean_ReadXInputRightStick( glean_joystick.GetInt(), &x, &y ) )
 		{
 			float m = sqrtf( x * x + y * y ), dz = glean_neck_deadzone.GetFloat();
-			if ( s_bNeckHold && m < MIN( 0.15f, dz ) )
-				s_bNeckHold = false;
+			// After a pick the neck waits until the stick has sat inside the dead zone for a
+			// moment, so the stick springing back (and bouncing past centre) can't turn it.
+			if ( s_bNeckHold )
+			{
+				if ( m < MIN( 0.15f, dz ) )
+				{
+					s_flNeckHoldIn += dt;
+					if ( s_flNeckHoldIn >= 0.12f )
+						s_bNeckHold = false;
+				}
+				else
+					s_flNeckHoldIn = 0.0f;
+			}
 			if ( s_bNeckHold || s_bWheelOpenNow )
 			{
 				// Neck paused (wheel open, or waiting for the stick to come back after a
@@ -618,8 +630,7 @@ void CHudGyroWheel::OnThink()
 				if ( pPlayer && m_hPointed.Get() )
 				{
 					PickPointed( pPlayer );
-					if ( flMag >= glean_wheel_release.GetFloat() )
-						GyroNeck_HoldUntilCentered(); // stick still out: don't swing the neck
+					GyroNeck_HoldUntilCentered(); // don't let the stick coming back swing the neck
 				}
 				Close();
 			}
@@ -644,6 +655,7 @@ void CHudGyroWheel::OnThink()
 		else if ( flMag < glean_wheel_release.GetFloat() && m_hPointed.Get() )
 		{
 			PickPointed( pPlayer );
+			GyroNeck_HoldUntilCentered();
 			Close();
 			m_bUsedThisPress = true;
 		}
