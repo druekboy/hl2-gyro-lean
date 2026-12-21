@@ -250,15 +250,38 @@ static void GyroSprint_Set( bool bOn )
 	engine->ClientCmd_Unrestricted( bOn ? "+speed\n" : "-speed\n" );
 }
 
-CON_COMMAND( glean_sprint_toggle, "Gyro Lean: start sprinting, or stop if already sprinting." )
+// In a vehicle the same click boosts the buggy instead: a short tap of +speed
+// (the boost runs its own length once triggered).
+static float s_flBoostRelease = -1.0f;
+
+CON_COMMAND( glean_sprint_toggle, "Gyro Lean: start sprinting, or stop if already sprinting. In a vehicle: boost." )
 {
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( pPlayer && pPlayer->IsInAVehicle() )
+	{
+		GyroSprint_Set( false );
+		engine->ClientCmd_Unrestricted( "+speed\n" );
+		s_flBoostRelease = 0.25f;
+		return;
+	}
 	GyroSprint_Set( !s_bSprintOn );
 }
 
 static void GyroSprint_Frame( C_BasePlayer *pPlayer, float dt )
 {
+	if ( s_flBoostRelease >= 0.0f )
+	{
+		s_flBoostRelease -= dt;
+		if ( s_flBoostRelease < 0.0f )
+			engine->ClientCmd_Unrestricted( "-speed\n" );
+	}
 	if ( !s_bSprintOn )
 		return;
+	if ( pPlayer && pPlayer->IsInAVehicle() )
+	{
+		GyroSprint_Set( false ); // a toggled sprint never carries into (or out of) a vehicle
+		return;
+	}
 	if ( !pPlayer || !pPlayer->IsAlive() )
 	{
 		GyroSprint_Set( false );
