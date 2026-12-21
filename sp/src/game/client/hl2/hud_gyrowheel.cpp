@@ -20,6 +20,8 @@
 #include "c_basehlplayer.h"
 #include "in_buttons.h"
 #include "c_basecombatweapon.h"
+#include "c_prop_vehicle.h"
+#include "usercmd.h"
 #include <vgui_controls/Panel.h>
 #include <vgui/ISurface.h>
 #include <vgui/ILocalize.h>
@@ -396,10 +398,67 @@ static C_BaseCombatWeapon *GyroWheel_FindCrowbar( C_BasePlayer *pPlayer )
 
 // Crowbar on the right stick click (bind it to JOY10). Works any time; while the
 // weapon wheel is open it also closes the wheel (the crowbar sits in its centre).
+//-----------------------------------------------------------------------------
+// Gyro driving: in the buggy and the airboat, the gyro's yaw (the mouse X it
+// sends) turns a steering wheel instead of the camera. Hold the controller
+// upright and turn it like a wheel. The wheel stays where you leave it; it
+// stops at full lock (so turning past it doesn't wind up), resets when you get
+// in, and R3 (glean_crowbar) re-centres it while driving.
+//-----------------------------------------------------------------------------
+ConVar glean_drive_gyro( "glean_drive_gyro", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = in the buggy and airboat, turning the controller like a wheel steers and the gyro no longer moves the camera." );
+ConVar glean_drive_lock( "glean_drive_lock", "90", FCVAR_ARCHIVE, "Gyro Lean: degrees of gyro turn (in camera degrees) for full steering lock." );
+ConVar glean_drive_pitch( "glean_drive_pitch", "0", FCVAR_ARCHIVE, "Gyro Lean: 1 = gyro up/down still moves the camera while driving." );
+
+static float s_flDriveWheel = 0.0f;
+static EHANDLE s_hDriveVehicle;
+
+bool GyroDrive_Active()
+{
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	C_BaseEntity *pVeh = NULL;
+	if ( glean_drive_gyro.GetBool() && pPlayer && pPlayer->IsAlive() && pPlayer->IsInAVehicle() && pPlayer->GetVehicle() )
+	{
+		pVeh = pPlayer->GetVehicle()->GetVehicleEnt();
+		if ( !dynamic_cast< C_PropVehicleDriveable * >( pVeh ) )
+			pVeh = NULL;
+	}
+	if ( pVeh != s_hDriveVehicle.Get() )
+	{
+		s_hDriveVehicle = pVeh;
+		s_flDriveWheel = 0.0f;
+	}
+	return pVeh != NULL;
+}
+
+// Called from the mouse code with the yaw/pitch (degrees) the mouse would turn the camera by.
+// Returns true when the movement was used for steering instead.
+bool GyroDrive_TakeMouse( float flYawDeg, bool *pbKeepPitch )
+{
+	if ( !GyroDrive_Active() )
+		return false;
+	float flLock = MAX( 1.0f, glean_drive_lock.GetFloat() );
+	s_flDriveWheel = clamp( s_flDriveWheel + flYawDeg, -flLock, flLock );
+	*pbKeepPitch = glean_drive_pitch.GetBool();
+	return true;
+}
+
+void GyroDrive_Apply( CUserCmd *cmd )
+{
+	if ( !GyroDrive_Active() )
+		return;
+	float flLock = MAX( 1.0f, glean_drive_lock.GetFloat() );
+	cmd->sidemove = 400.0f * clamp( s_flDriveWheel / flLock, -1.0f, 1.0f ); // 400 = the vehicles' full stick
+}
+
 CON_COMMAND( glean_crowbar, "Gyro Lean: take out the crowbar (and close the weapon wheel if it's open)." )
 {
 	if ( s_pGyroWheel )
 		s_pGyroWheel->CloseForCrowbar();
+	if ( GyroDrive_Active() )
+	{
+		s_flDriveWheel = 0.0f; // R3 while driving: re-centre the wheel
+		return;
+	}
 	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 	if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsInAVehicle() )
 		return;
