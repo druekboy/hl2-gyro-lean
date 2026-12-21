@@ -1195,13 +1195,18 @@ void CInput::CreateMove ( int sequence_number, float input_sample_frametime, boo
 	cmd->buttons = GetButtonBits( 1 );
 #endif
 
-	// Gyro Lean: in a vehicle, crouch (left Ctrl) works the handbrake (the game's handbrake is jump).
+	// Gyro Lean: in a vehicle, jump (Space) boosts and crouch (left Ctrl) works the
+	// handbrake. (The game's own buttons for these are sprint and jump.)
 	{
 		C_BasePlayer *pDriver = C_BasePlayer::GetLocalPlayer();
-		if ( pDriver && pDriver->IsInAVehicle() && ( cmd->buttons & IN_DUCK ) )
+		if ( pDriver && pDriver->IsInAVehicle() )
 		{
-			cmd->buttons &= ~IN_DUCK;
-			cmd->buttons |= IN_JUMP;
+			int nIn = cmd->buttons;
+			cmd->buttons &= ~( IN_JUMP | IN_DUCK );
+			if ( nIn & IN_JUMP )
+				cmd->buttons |= IN_SPEED;
+			if ( nIn & IN_DUCK )
+				cmd->buttons |= IN_JUMP;
 		}
 	}
 
