@@ -337,8 +337,16 @@ QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
 		if ( GyroLean_ReadXInputRightStick( glean_joystick.GetInt(), &x, &y ) )
 		{
 			float m = sqrtf( x * x + y * y ), dz = glean_neck_deadzone.GetFloat();
-			if ( s_bNeckHold && m < 0.15f )
+			if ( s_bNeckHold && m < MIN( 0.15f, dz ) )
 				s_bNeckHold = false;
+			if ( s_bNeckHold || s_bWheelOpenNow )
+			{
+				// Neck paused (wheel open, or waiting for the stick to come back after a
+				// pick): keep the smoothing on the real stick so no leftover tilt from the
+				// wheel turns the neck once it resumes.
+				s_bLpReady = false;
+				s_gX = s_aX = x; s_gY = s_aY = y;
+			}
 			float flRawMag = m;
 			GyroNeck_LowPass( x, y, dt );
 			GyroNeck_HoldFilter( x, y, dt );
