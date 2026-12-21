@@ -679,18 +679,6 @@ void CInput::MouseMove( CUserCmd *cmd )
 		// Let the client mode at the mouse input before it's used
 		g_pClientMode->OverrideMouseInput( &mouse_x, &mouse_y );
 
-		// Gyro Lean: while driving, gyro yaw turns the steering wheel, not the camera
-		{
-			extern bool GyroDrive_TakeMouse( float flYawDeg, bool *pbKeepPitch );
-			bool bKeepPitch = false;
-			if ( GyroDrive_TakeMouse( m_yaw.GetFloat() * mouse_x, &bKeepPitch ) )
-			{
-				mouse_x = 0.0f;
-				if ( !bKeepPitch )
-					mouse_y = 0.0f;
-			}
-		}
-
 		// Add mouse X/Y movement to cmd
 		ApplyMouse( viewangles, cmd, mouse_x, mouse_y );
 

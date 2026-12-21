@@ -352,6 +352,7 @@ public:
 	virtual void Reset() { Close(); }
 	// Right stick click while the wheel is open: close it (the crowbar is picked by the command).
 	void CloseForCrowbar() { if ( m_bOpen ) { GyroNeck_HoldUntilCentered(); Close(); m_bUsedThisPress = true; } }
+	void PickPointed( C_BasePlayer *pPlayer );
 
 private:
 	void BuildList();
@@ -399,47 +400,21 @@ static C_BaseCombatWeapon *GyroWheel_FindCrowbar( C_BasePlayer *pPlayer )
 // Crowbar on the right stick click (bind it to JOY10). Works any time; while the
 // weapon wheel is open it also closes the wheel (the crowbar sits in its centre).
 //-----------------------------------------------------------------------------
-// Gyro driving: in the buggy and the airboat, the gyro's yaw (the mouse X it
-// sends) turns a steering wheel instead of the camera. Hold the controller
-// upright and turn it like a wheel. The wheel stays where you leave it; it
-// stops at full lock (so turning past it doesn't wind up), resets when you get
-// in, and R3 (glean_crowbar) re-centres it while driving.
+// Gyro driving: in the buggy and the airboat, tilting the controller (the same
+// roll the firmware sends on the triggers for leaning) steers. Level = straight.
+// The left stick's sideways input is ignored; its forward/back stays the throttle.
 //-----------------------------------------------------------------------------
-ConVar glean_drive_gyro( "glean_drive_gyro", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = in the buggy and airboat, turning the controller like a wheel steers and the gyro no longer moves the camera." );
-ConVar glean_drive_lock( "glean_drive_lock", "90", FCVAR_ARCHIVE, "Gyro Lean: degrees of gyro turn (in camera degrees) for full steering lock." );
-ConVar glean_drive_pitch( "glean_drive_pitch", "0", FCVAR_ARCHIVE, "Gyro Lean: 1 = gyro up/down still moves the camera while driving." );
+ConVar glean_drive_gyro( "glean_drive_gyro", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = in the buggy and airboat, tilting the controller steers (left stick X does nothing)." );
+ConVar glean_drive_lock( "glean_drive_lock", "45", FCVAR_ARCHIVE, "Gyro Lean: degrees of controller tilt for full steering lock (the firmware sends up to 45)." );
 
-static float s_flDriveWheel = 0.0f;
-static EHANDLE s_hDriveVehicle;
+float GyroLean_SteerDegrees(); // gyrolean_shared.cpp
 
 bool GyroDrive_Active()
 {
 	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
-	C_BaseEntity *pVeh = NULL;
-	if ( glean_drive_gyro.GetBool() && pPlayer && pPlayer->IsAlive() && pPlayer->IsInAVehicle() && pPlayer->GetVehicle() )
-	{
-		pVeh = pPlayer->GetVehicle()->GetVehicleEnt();
-		if ( !dynamic_cast< C_PropVehicleDriveable * >( pVeh ) )
-			pVeh = NULL;
-	}
-	if ( pVeh != s_hDriveVehicle.Get() )
-	{
-		s_hDriveVehicle = pVeh;
-		s_flDriveWheel = 0.0f;
-	}
-	return pVeh != NULL;
-}
-
-// Called from the mouse code with the yaw/pitch (degrees) the mouse would turn the camera by.
-// Returns true when the movement was used for steering instead.
-bool GyroDrive_TakeMouse( float flYawDeg, bool *pbKeepPitch )
-{
-	if ( !GyroDrive_Active() )
+	if ( !glean_drive_gyro.GetBool() || !pPlayer || !pPlayer->IsAlive() || !pPlayer->IsInAVehicle() || !pPlayer->GetVehicle() )
 		return false;
-	float flLock = MAX( 1.0f, glean_drive_lock.GetFloat() );
-	s_flDriveWheel = clamp( s_flDriveWheel + flYawDeg, -flLock, flLock );
-	*pbKeepPitch = glean_drive_pitch.GetBool();
-	return true;
+	return dynamic_cast< C_PropVehicleDriveable * >( pPlayer->GetVehicle()->GetVehicleEnt() ) != NULL;
 }
 
 void GyroDrive_Apply( CUserCmd *cmd )
@@ -447,18 +422,13 @@ void GyroDrive_Apply( CUserCmd *cmd )
 	if ( !GyroDrive_Active() )
 		return;
 	float flLock = MAX( 1.0f, glean_drive_lock.GetFloat() );
-	cmd->sidemove = 400.0f * clamp( s_flDriveWheel / flLock, -1.0f, 1.0f ); // 400 = the vehicles' full stick
+	cmd->sidemove = 400.0f * clamp( GyroLean_SteerDegrees() / flLock, -1.0f, 1.0f ); // 400 = the vehicles' full stick
 }
 
 CON_COMMAND( glean_crowbar, "Gyro Lean: take out the crowbar (and close the weapon wheel if it's open)." )
 {
 	if ( s_pGyroWheel )
 		s_pGyroWheel->CloseForCrowbar();
-	if ( GyroDrive_Active() )
-	{
-		s_flDriveWheel = 0.0f; // R3 while driving: re-centre the wheel
-		return;
-	}
 	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 	if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsInAVehicle() )
 		return;
@@ -565,6 +535,15 @@ int CHudGyroWheel::SliceForAngle( float flDeg ) const
 	return clamp( (int)( a / flStep ), 0, m_nCount - 1 );
 }
 
+void CHudGyroWheel::PickPointed( C_BasePlayer *pPlayer )
+{
+	C_BaseCombatWeapon *pPick = m_hPointed.Get();
+	if ( !pPick || pPick == pPlayer->GetActiveWeapon() )
+		return;
+	if ( pPick->CanBeSelected() ) { ::input->MakeWeaponSelection( pPick ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
+	else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
+}
+
 void CHudGyroWheel::OnThink()
 {
 	float x = 0.0f, y = 0.0f;
@@ -577,15 +556,23 @@ void CHudGyroWheel::OnThink()
 
 	if ( glean_wheel_hold.GetBool() )
 	{
-		// Hold +glean_wheel (R2) to open the wheel. Tilting the right stick toward a
-		// weapon takes it out straight away and closes the wheel; it stays closed until
-		// R2 is let go. Letting go of R2 without touching the stick just closes it.
-		// After a pick the stick only goes back to the neck once it has returned to centre.
+		// Hold +glean_wheel (R2) to open the wheel and spin the right stick to point at
+		// a weapon. The pointed weapon is taken out when either the stick is let go
+		// (back to centre) or R2 is let go, whichever comes first. Letting go of R2
+		// without having pointed at anything just closes the wheel.
 		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 		if ( !s_bWheelButton )
 		{
 			if ( m_bOpen )
+			{
+				if ( pPlayer && m_hPointed.Get() )
+				{
+					PickPointed( pPlayer );
+					if ( flMag >= glean_wheel_release.GetFloat() )
+						GyroNeck_HoldUntilCentered(); // stick still out: don't swing the neck
+				}
 				Close();
+			}
 			m_bUsedThisPress = false;
 			return;
 		}
@@ -597,13 +584,16 @@ void CHudGyroWheel::OnThink()
 		if ( flMag >= glean_wheel_open.GetFloat() )
 		{
 			int iSlice = SliceForAngle( RAD2DEG( atan2f( x, y ) ) );
-			C_BaseCombatWeapon *pPick = ( iSlice >= 0 ) ? m_hWeapons[ iSlice ].Get() : NULL;
-			if ( pPick && pPick != pPlayer->GetActiveWeapon() )
+			C_BaseCombatWeapon *pNew = ( iSlice >= 0 ) ? m_hWeapons[ iSlice ].Get() : NULL;
+			if ( pNew && pNew != m_hPointed.Get() )
 			{
-				if ( pPick->CanBeSelected() ) { ::input->MakeWeaponSelection( pPick ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
-				else pPlayer->EmitSound( "Player.DenyWeaponSelection" );
+				m_hPointed = pNew;
+				pPlayer->EmitSound( "Player.WeaponSelectionMoveSlot" );
 			}
-			GyroNeck_HoldUntilCentered();
+		}
+		else if ( flMag < glean_wheel_release.GetFloat() && m_hPointed.Get() )
+		{
+			PickPointed( pPlayer );
 			Close();
 			m_bUsedThisPress = true;
 		}
