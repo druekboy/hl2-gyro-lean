@@ -117,6 +117,8 @@ ConVar glean_ocr( "glean_ocr", "10", FCVAR_ARCHIVE,
 ConVar glean_ocr_soft( "glean_ocr_soft", "4", FCVAR_ARCHIVE,
 	"Gyro Lean: width in degrees of the gentle blend at the edge of the counter-roll zone (0 = hard edge).", true, 0.0f, true, 20.0f );
 static float GyroLean_CameraLean( float flLean );
+ConVar glean_gun_ocr( "glean_gun_ocr", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = the gun tilts by the full lean (including the counter-roll zone), so it leads the camera by up to glean_ocr degrees." );
 ConVar glean_weapontilt( "glean_weapontilt", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: 1 = the weapon tilts with the camera, 0 = it stays upright." );
 ConVar glean_filter( "glean_filter", "1", FCVAR_ARCHIVE,
@@ -289,7 +291,13 @@ float GyroLean_WeaponRoll()
 	// rolled the gun twice and swung it around the screen while leaning.
 	// glean_weapontilt 0 keeps the gun upright instead (undoes the camera roll).
 	if ( glean_weapontilt.GetBool() )
+	{
+		// glean_gun_ocr: the gun also tilts through the counter-roll zone, so it
+		// matches the full lean while the camera stays glean_ocr degrees behind.
+		if ( glean_gun_ocr.GetBool() )
+			return ( s_flClientLean - GyroLean_CameraLean( s_flClientLean ) ) * glean_viewroll.GetFloat();
 		return 0.0f;
+	}
 	return -GyroLean_CameraLean( s_flClientLean ) * glean_viewroll.GetFloat();
 }
 
