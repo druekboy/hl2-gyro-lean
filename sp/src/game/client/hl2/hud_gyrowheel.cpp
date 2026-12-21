@@ -73,6 +73,7 @@ ConVar glean_neck_hold( "glean_neck_hold", "0.04", FCVAR_ARCHIVE,
 	"Gyro Lean: stick wobble the neck ignores while you hold the stick still (0-0.2 of full tilt, 0 = off). Raise it if a held stick still shakes the camera.", true, 0.0f, true, 0.2f );
 ConVar glean_neck_hold_settle( "glean_neck_hold_settle", "0.5", FCVAR_ARCHIVE,
 	"Gyro Lean: while the stick is held still, seconds the neck takes to ease onto its exact (averaged) position.", true, 0.05f, true, 5.0f );
+ConVar glean_neck_vehicle( "glean_neck_vehicle", "1", FCVAR_ARCHIVE, "Gyro Lean: 1 = the right-stick neck also works while driving a vehicle." );
 ConVar glean_neck_gun( "glean_neck_gun", "0", FCVAR_ARCHIVE,
 	"Gyro Lean: while looking around with the neck, 0 = the gun keeps pointing at your aim, 1 = the gun turns with your head, in between = partly. Shots always go where you aim.", true, 0.0f, true, 1.0f );
 ConVar glean_neck_deadzone( "glean_neck_deadzone", "0.12", FCVAR_ARCHIVE, "Gyro Lean: right stick dead zone (0-1).", true, 0.0f, true, 0.9f );
@@ -286,7 +287,7 @@ QAngle GyroNeck_ViewOffset( C_BasePlayer *pPlayer )
 		s_nSprintFrame = gpGlobals->framecount;
 		GyroSprint_Frame( pPlayer, gpGlobals->frametime );
 	}
-	if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsInAVehicle() || pPlayer->GetObserverMode() != OBS_MODE_NONE || !glean_neck.GetBool() )
+	if ( !pPlayer || !pPlayer->IsAlive() || ( pPlayer->IsInAVehicle() && !glean_neck_vehicle.GetBool() ) || pPlayer->GetObserverMode() != OBS_MODE_NONE || !glean_neck.GetBool() )
 	{
 		GyroNeck_Reset();
 		return vec3_angle;
