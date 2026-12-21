@@ -112,7 +112,7 @@ ConVar glean_joystick( "glean_joystick", "0", FCVAR_ARCHIVE,
 	"Gyro Lean: which XInput controller to read first (0-3; the first connected one from there is used).", true, 0.0f, true, 3.0f );
 ConVar glean_viewroll( "glean_viewroll", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: camera roll per degree of lean (1 = match the lean, 0 = no camera tilt, -1 = opposite).", true, -2.0f, true, 2.0f );
-ConVar glean_ocr( "glean_ocr", "7", FCVAR_ARCHIVE,
+ConVar glean_ocr( "glean_ocr", "10", FCVAR_ARCHIVE,
 	"Gyro Lean: counter-roll zone in degrees. Leans this small move you but don't tilt the camera; past it the camera tilts this much less than the lean (0 = off).", true, 0.0f, true, 30.0f );
 ConVar glean_ocr_soft( "glean_ocr_soft", "4", FCVAR_ARCHIVE,
 	"Gyro Lean: width in degrees of the gentle blend at the edge of the counter-roll zone (0 = hard edge).", true, 0.0f, true, 20.0f );
