@@ -112,6 +112,11 @@ ConVar glean_joystick( "glean_joystick", "0", FCVAR_ARCHIVE,
 	"Gyro Lean: which XInput controller to read first (0-3; the first connected one from there is used).", true, 0.0f, true, 3.0f );
 ConVar glean_viewroll( "glean_viewroll", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: camera roll per degree of lean (1 = match the lean, 0 = no camera tilt, -1 = opposite).", true, -2.0f, true, 2.0f );
+ConVar glean_ocr( "glean_ocr", "7", FCVAR_ARCHIVE,
+	"Gyro Lean: counter-roll zone in degrees. Leans this small move you but don't tilt the camera; past it the camera tilts this much less than the lean (0 = off).", true, 0.0f, true, 30.0f );
+ConVar glean_ocr_soft( "glean_ocr_soft", "4", FCVAR_ARCHIVE,
+	"Gyro Lean: width in degrees of the gentle blend at the edge of the counter-roll zone (0 = hard edge).", true, 0.0f, true, 20.0f );
+static float GyroLean_CameraLean( float flLean );
 ConVar glean_weapontilt( "glean_weapontilt", "1", FCVAR_ARCHIVE,
 	"Gyro Lean: 1 = the weapon tilts with the camera, 0 = it stays upright." );
 ConVar glean_filter( "glean_filter", "1", FCVAR_ARCHIVE,
@@ -245,7 +250,31 @@ float GyroLean_ClientFrame( C_BasePlayer *pPlayer )
 			flRaw, s_flClientLean, ( i >= 1 && i <= MAX_PLAYERS ) ? s_vecOffset[ i ].Length() : 0.0f );
 	}
 
-	return s_flClientLean * glean_viewroll.GetFloat();
+	return GyroLean_CameraLean( s_flClientLean ) * glean_viewroll.GetFloat();
+}
+
+// Ocular counter-roll: the camera tilts by the lean minus glean_ocr degrees, with a
+// smooth (quadratic) start over glean_ocr_soft degrees around the edge of the zone.
+static float GyroLean_CameraLean( float flLean )
+{
+	float z = glean_ocr.GetFloat();
+	if ( z <= 0.0f )
+		return flLean;
+	float x = fabsf( flLean );
+	float w = MIN( glean_ocr_soft.GetFloat(), 2.0f * z );
+	float flOut;
+	if ( w <= 0.0f )
+		flOut = MAX( 0.0f, x - z );
+	else if ( x <= z - 0.5f * w )
+		flOut = 0.0f;
+	else if ( x >= z + 0.5f * w )
+		flOut = x - z;
+	else
+	{
+		float t = x - ( z - 0.5f * w );
+		flOut = t * t / ( 2.0f * w );
+	}
+	return ( flLean < 0.0f ) ? -flOut : flOut;
 }
 
 float GyroLean_ClientLean()
@@ -261,7 +290,7 @@ float GyroLean_WeaponRoll()
 	// glean_weapontilt 0 keeps the gun upright instead (undoes the camera roll).
 	if ( glean_weapontilt.GetBool() )
 		return 0.0f;
-	return -s_flClientLean * glean_viewroll.GetFloat();
+	return -GyroLean_CameraLean( s_flClientLean ) * glean_viewroll.GetFloat();
 }
 
 //-----------------------------------------------------------------------------
