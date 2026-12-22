@@ -4,6 +4,10 @@
 //
 // $NoKeywords: $
 //=====================================================================================//
+// Gyro Lean: ropes are drawn with Valve's original renderer (stock "Cable"
+// shader, which the game already has). Mapbase's spline-rope renderer needs the
+// SDK_Cable shader from Mapbase's own shader DLL, which this mod doesn't ship,
+// so with it every rope was simply invisible. Define GLEAN_SPLINE_ROPES to go back.
 #include "cbase.h"
 #include "c_rope.h"
 #include "beamdraw.h"
@@ -112,7 +116,7 @@ static ConVar rope_smooth_maxalpha( "rope_smooth_maxalpha", "0.5", 0, "Alpha for
 
 static ConVar mat_fullbright( "mat_fullbright", "0", FCVAR_CHEAT ); // get it from the engine
 static ConVar r_drawropes( "r_drawropes", "1", FCVAR_CHEAT );
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 static ConVar r_queued_ropes( "r_queued_ropes", "1" );
 #endif
 static ConVar r_ropetranslucent( "r_ropetranslucent", "1");
@@ -132,14 +136,14 @@ static ConVar rope_solid_minalpha( "rope_solid_minalpha", "0.0" );
 static ConVar rope_solid_maxalpha( "rope_solid_maxalpha", "1" );
 
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 static CCycleCount	g_RopeCollideTicks;
 static CCycleCount	g_RopeDrawTicks;
 static CCycleCount	g_RopeSimulateTicks;
 #endif
 static int			g_nRopePointsSimulated;
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 static IMaterial *g_pSplineCableShadowdepth = NULL;
 #endif
 
@@ -158,7 +162,7 @@ public:
 	}
 } g_FullBrightLightValuesInit;
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 // Precalculated info for rope subdivision.
 static Vector	g_RopeSubdivs[MAX_ROPE_SUBDIVS][MAX_ROPE_SUBDIVS];
 class CSubdivInit
@@ -190,7 +194,7 @@ static float g_flLockFalloff = 0.3;
 
 
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 class CQueuedRopeMemoryManager
 {
 public:
@@ -272,7 +276,7 @@ public:
 	void ResetRenderCache( void );
 	void AddToRenderCache( C_RopeKeyframe *pRope );
 	void DrawRenderCache( bool bShadowDepth );
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	void OnRenderStart( void )
 	{
 		m_QueuedModeMemory.SwitchStack();
@@ -283,7 +287,7 @@ public:
 	bool IsHolidayLightMode( void );
 	int GetHolidayLightStyle( void );
 	
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 private:
 	struct RopeRenderData_t;
 public:
@@ -297,7 +301,7 @@ public:
 
 	void RemoveRopeFromQueuedRenderCaches( C_RopeKeyframe *pRope );
 	
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 private:
 
 	void RenderNonSolidRopes( IMatRenderContext *pRenderContext, IMaterial *pMaterial, int nVertCount, int nIndexCount );
@@ -309,14 +313,14 @@ private:
 	struct RopeRenderData_t
 	{
 		IMaterial			*m_pSolidMaterial;
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 		IMaterial			*m_pBackMaterial;
 #endif
 		int					m_nCacheCount;
 		C_RopeKeyframe		*m_aCache[MAX_ROPE_RENDERCACHE];
 	};
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	CUtlVector<RopeRenderData_t>	m_aRenderCache;
 	int								m_nSegmentCacheCount;
 	CUtlVector<RopeSegData_t>		m_aSegmentCache;
@@ -333,13 +337,13 @@ private:
 	{
 		RopeRenderData_t *pCaches;
 		int iCacheCount;
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 		CThreadFastMutex *m_pRopeDataMutex;
 #endif
 		RopeQueuedRenderCache_t( void ) : pCaches(NULL), iCacheCount(0) { };
 	};
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	void DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_t *pRenderCache, int nRenderCacheCount, const Vector &vCurrentViewForward, const Vector &vCurrentViewOrigin, C_RopeKeyframe::BuildRopeQueuedData_t *pBuildRopeQueuedData, CThreadFastMutex *pRopeDataMutex );
 #else
 	CUtlLinkedList<RopeQueuedRenderCache_t> m_RopeQueuedRenderCaches;
@@ -349,7 +353,7 @@ private:
 	bool m_bHolidayInitialized;
 	int m_nHolidayLightsStyle;
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	CUtlVector<RopeRenderData_t>	m_aRenderCache;
 
 	//in queued material system mode we need to store off data for later use.
@@ -366,7 +370,7 @@ IRopeManager *RopeManager()
 	return &s_RopeManager;
 }
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 inline bool ShouldUseFakeAA( IMaterial *pBackMaterial )
 {
 	return pBackMaterial && rope_smooth.GetInt() && engine->GetDXSupportLevel() > 70 && !g_pMaterialSystemHardwareConfig->IsAAEnabled();
@@ -380,7 +384,7 @@ inline bool ShouldUseFakeAA( IMaterial *pBackMaterial )
 CRopeManager::CRopeManager()
 {
 	m_aRenderCache.Purge();
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	m_aSegmentCache.Purge();
 	m_nSegmentCacheCount = 0;
 #endif
@@ -395,7 +399,7 @@ CRopeManager::CRopeManager()
 //-----------------------------------------------------------------------------
 CRopeManager::~CRopeManager()
 {
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	m_aRenderCache.Purge();
 #else
 	int nRenderCacheCount = m_aRenderCache.Count();
@@ -443,7 +447,7 @@ void CRopeManager::AddToRenderCache( C_RopeKeyframe *pRope )
 	int nRenderCacheCount = m_aRenderCache.Count();
 	for ( ; iRenderCache < nRenderCacheCount; ++iRenderCache )
 	{
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 		if ( pRope->GetSolidMaterial() == m_aRenderCache[iRenderCache].m_pSolidMaterial )
 #else
 		if ( ( pRope->GetSolidMaterial() == m_aRenderCache[iRenderCache].m_pSolidMaterial ) &&
@@ -458,7 +462,7 @@ void CRopeManager::AddToRenderCache( C_RopeKeyframe *pRope )
 	{
 		int iRenderCache = m_aRenderCache.AddToTail();
 		m_aRenderCache[iRenderCache].m_pSolidMaterial = pRope->GetSolidMaterial();
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 		if ( m_aRenderCache[iRenderCache].m_pSolidMaterial )
 		{
 			m_aRenderCache[iRenderCache].m_pSolidMaterial->IncrementReferenceCount();
@@ -482,7 +486,7 @@ void CRopeManager::AddToRenderCache( C_RopeKeyframe *pRope )
 	++m_aRenderCache[iRenderCache].m_nCacheCount;
 }
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 #define OUTPUT_2SPLINE_VERTS( t, u )									\
 	meshBuilder.Color4ub( nRed, nGreen, nBlue, nAlpha );	\
 	meshBuilder.Position3f( (t), u, 0 );					\
@@ -853,7 +857,7 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 }
 #endif
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 ConVar r_queued_ropes( "r_queued_ropes", "1" );
 #endif
 
@@ -876,11 +880,11 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 	Vector vForward = CurrentViewForward();
 	Vector vOrigin = CurrentViewOrigin();
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	CMatRenderContextPtr pRenderContext(materials);
 #endif
 	ICallQueue *pCallQueue;
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	if( r_queued_ropes.GetBool() && (pCallQueue = pRenderContext->GetCallQueue()) != NULL )
 #else
 	if( r_queued_ropes.GetBool() && (pCallQueue = materials->GetRenderContext()->GetCallQueue()) != NULL )
@@ -888,7 +892,7 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 	{
 		//material queue available and desired
 		CRopeManager::RopeRenderData_t *pRenderCache = m_aRenderCache.Base();
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 		AUTO_LOCK( m_RenderCacheMutex );
 #endif
 		
@@ -916,7 +920,7 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 								(iRopeCount * sizeof(C_RopeKeyframe::BuildRopeQueuedData_t)) +
 								(iNodeCount * (sizeof(Vector) * 2));
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 		CMatRenderData< byte > rd(pRenderContext, iMemoryNeeded);
 		void *pMemory = rd.Base();
 #else
@@ -932,7 +936,7 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 		RopeQueuedRenderCache_t cache;
 		cache.pCaches = pRenderCachesStart;
 		cache.iCacheCount = iRenderCacheCount;
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 		cache.m_pRopeDataMutex = new CThreadFastMutex;
 #else
 		m_RopeQueuedRenderCaches.AddToTail( cache );
@@ -949,7 +953,7 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 			int iCacheCount = pReadCache->m_nCacheCount;
 			pWriteCache->m_nCacheCount = 0;
 			pWriteCache->m_pSolidMaterial = pReadCache->m_pSolidMaterial;
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 			pWriteCache->m_pBackMaterial = pReadCache->m_pBackMaterial;
 #endif
 			for( int j = 0; j != iCacheCount; ++j )
@@ -982,7 +986,7 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 				pVectorWrite += iNodes; //so we don't overwrite the light values with the next rope's predicted positions
 			}
 		}
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 		m_RopeQueuedRenderCaches_Mutex.Lock();
 		unsigned short iLLIndex = m_RopeQueuedRenderCaches.AddToTail( cache );
 		CThreadFastMutex *pRopeDataMutex = m_RopeQueuedRenderCaches[iLLIndex].m_pRopeDataMutex;
@@ -1009,7 +1013,7 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 	}
 	else
 	{
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 		DrawRenderCache_NonQueued( bShadowDepth, m_aRenderCache.Base(), iRenderCacheCount, vForward, vOrigin, NULL, NULL );
 #else
 		DrawRenderCache_NonQueued( bShadowDepth, m_aRenderCache.Base(), iRenderCacheCount, vForward, vOrigin, NULL );
@@ -1055,7 +1059,7 @@ int CRopeManager::GetHolidayLightStyle( void )
 	return m_nHolidayLightsStyle;
 }
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
@@ -1186,7 +1190,7 @@ RopeSegData_t *CRopeManager::GetNextSegmentFromCache( void )
 void CRopeManager::RemoveRopeFromQueuedRenderCaches( C_RopeKeyframe *pRope )
 {
 	//remove this rope from queued render caches	
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	AUTO_LOCK_FM( m_RopeQueuedRenderCaches_Mutex );
 #else
 	AUTO_LOCK( m_RenderCacheMutex );
@@ -1202,7 +1206,7 @@ void CRopeManager::RemoveRopeFromQueuedRenderCaches( C_RopeKeyframe *pRope )
 			{
 				if( pCache->m_aCache[j] == pRope )
 				{
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 					RenderCacheData.m_pRopeDataMutex->Lock();
 					pCache->m_aCache[j] = NULL;
 					RenderCacheData.m_pRopeDataMutex->Unlock();
@@ -1491,7 +1495,7 @@ C_RopeKeyframe::~C_RopeKeyframe()
 	s_RopeManager.RemoveRopeFromQueuedRenderCaches( this );	
 	g_Ropes.FindAndRemove( this );
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	if ( m_pBackMaterial )
 	{
 		m_pBackMaterial->DecrementReferenceCount();
@@ -1764,7 +1768,7 @@ void C_RopeKeyframe::FinishInit( const char *pMaterialName )
 	// Get the material from the material system.	
 	m_pMaterial = materials->FindMaterial( pMaterialName, TEXTURE_GROUP_OTHER );
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	if ( !g_pSplineCableShadowdepth )
 	{
 		g_pSplineCableShadowdepth = g_pMaterialSystem->FindMaterial( "cable/rope_shadowdepth", TEXTURE_GROUP_OTHER );
@@ -1777,7 +1781,7 @@ void C_RopeKeyframe::FinishInit( const char *pMaterialName )
 	else
 		m_TextureHeight = 1;
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	char backName[512];
 	Q_snprintf( backName, sizeof( backName ), "%s_back", pMaterialName );
 	
@@ -2217,7 +2221,7 @@ inline void Catmull_Rom_Eval( const catmull_t &spline, const Vector &t, Vector &
 	output = spline.c + (t.x * spline.t) + (t.y*spline.t2) + (t.z * spline.t3);
 }
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
@@ -2542,7 +2546,7 @@ IMaterial* C_RopeKeyframe::GetSolidMaterial( void )
 
 	return m_pMaterial;
 }
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 IMaterial* C_RopeKeyframe::GetBackMaterial( void )
 {
 	return m_pBackMaterial;
@@ -2566,7 +2570,7 @@ bool C_RopeKeyframe::GetEndPointAttachment( int iPt, Vector &vPos, QAngle &angle
 	return true;
 }
 
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 // Look at the global cvar and recalculate rope subdivision data if necessary.
 Vector *C_RopeKeyframe::GetRopeSubdivVectors( int *nSubdivs )
 {

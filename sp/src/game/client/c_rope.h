@@ -112,7 +112,7 @@ public:
 
 	// Get the rope material data.
 	IMaterial		*GetSolidMaterial( void );
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	IMaterial		*GetBackMaterial( void );
 #endif
 
@@ -126,7 +126,7 @@ public:
 		float	m_Slack;
 	};
 
-#ifdef MAPBASE
+#ifdef GLEAN_SPLINE_ROPES
 	void			BuildRope( RopeSegData_t *pRopeSegment, const Vector &vCurrentViewForward, const Vector &vCurrentViewOrigin, BuildRopeQueuedData_t *pQueuedData );
 #else
 	void			BuildRope( RopeSegData_t *pRopeSegment, const Vector &vCurrentViewForward, const Vector &vCurrentViewOrigin, BuildRopeQueuedData_t *pQueuedData, bool bQueued );
@@ -226,7 +226,7 @@ private:
 	CPhysicsDelegate	m_PhysicsDelegate;
 
 	IMaterial		*m_pMaterial;
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	IMaterial		*m_pBackMaterial;			// Optional translucent background material for the rope to help reduce aliasing.
 #endif
 
@@ -281,7 +281,7 @@ public:
 	virtual void				ResetRenderCache( void ) = 0;
 	virtual void				AddToRenderCache( C_RopeKeyframe *pRope ) = 0;
 	virtual void				DrawRenderCache( bool bShadowDepth ) = 0;
-#ifndef MAPBASE
+#ifndef GLEAN_SPLINE_ROPES
 	virtual void				OnRenderStart( void ) = 0;
 #endif
 	virtual void				SetHolidayLightMode( bool bHoliday ) = 0;

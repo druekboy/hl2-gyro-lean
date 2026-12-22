@@ -2053,6 +2053,11 @@ void CViewRender::RenderView( const CViewSetup &view, int nClearFlags, int whatT
 
 	m_CurrentView = view;
 
+#ifndef GLEAN_SPLINE_ROPES
+	// Gyro Lean: Valve's rope renderer swaps its per-frame memory here.
+	RopeManager()->OnRenderStart();
+#endif
+
 	C_BaseAnimating::AutoAllowBoneAccess boneaccess( true, true );
 	VPROF( "CViewRender::RenderView" );
 	tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
