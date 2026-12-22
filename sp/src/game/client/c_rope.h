@@ -33,8 +33,6 @@ public:
 	DECLARE_CLASS( C_RopeKeyframe, C_BaseEntity );
 	DECLARE_CLIENTCLASS();
 
-	void GyroDebugPrint(); // Gyro Lean: glean_ropeinfo
-
 #ifdef MAPBASE_VSCRIPT
 	DECLARE_ENT_SCRIPTDESC();
 #endif

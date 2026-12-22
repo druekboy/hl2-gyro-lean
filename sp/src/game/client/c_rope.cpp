@@ -2654,34 +2654,3 @@ void C_RopeKeyframe::ReceiveMessage( int classID, bf_read &msg )
 #endif
 }
 
-
-//-----------------------------------------------------------------------------
-// Gyro Lean: glean_ropeinfo prints the state of every rope on the client, to
-// find out why ropes are not drawn.
-//-----------------------------------------------------------------------------
-void C_RopeKeyframe::GyroDebugPrint()
-{
-	Vector mins, maxs;
-	GetRenderBounds( mins, maxs );
-	const Vector &o = GetAbsOrigin();
-	C_BaseEntity *pS = m_hStartPoint.Get(), *pE = m_hEndPoint.Get();
-	Msg( "rope %d: flags 0x%x seg %d mat '%s' dormant %d ready %d phys %d shoulddraw %d renderhandle %d wind %d origin (%.0f %.0f %.0f) bounds (%.0f %.0f %.0f)-(%.0f %.0f %.0f)\n",
-		entindex(), m_RopeFlags, m_nSegments, m_pMaterial ? m_pMaterial->GetName() : "(none)",
-		IsDormant(), m_bReadyToDraw, (int)m_bPhysicsInitted, ShouldDraw(), GetRenderHandle() != INVALID_CLIENT_RENDER_HANDLE,
-		(int)m_bApplyWind, o.x, o.y, o.z, mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z );
-	Msg( "    start %s%d (%s, dormant %d) attach %d   end %s%d (%s, dormant %d) attach %d\n",
-		pS ? "" : "MISSING ", m_hStartPoint.IsValid() ? m_hStartPoint.GetEntryIndex() : -1, pS ? pS->GetClassname() : "-", pS ? pS->IsDormant() : -1, m_iStartAttachment,
-		pE ? "" : "MISSING ", m_hEndPoint.IsValid() ? m_hEndPoint.GetEntryIndex() : -1, pE ? pE->GetClassname() : "-", pE ? pE->IsDormant() : -1, m_iEndAttachment );
-}
-
-CON_COMMAND( glean_ropeinfo, "Gyro Lean: print the state of every rope (for finding why ropes don't draw)." )
-{
-	int n = 0;
-	FOR_EACH_LL( g_Ropes, i )
-	{
-		if ( g_Ropes[i] && n < 40 )
-			g_Ropes[i]->GyroDebugPrint();
-		n++;
-	}
-	Msg( "glean_ropeinfo: %d ropes on the client, r_drawropes %d, r_ropetranslucent %d\n", n, r_drawropes.GetInt(), r_ropetranslucent.GetInt() );
-}
