@@ -284,21 +284,57 @@ float GyroLean_ClientLean()
 	return s_flClientLean;
 }
 
+ConVar glean_gun_weight( "glean_gun_weight", "7", FCVAR_ARCHIVE,
+	"Gyro Lean: how quickly the gun's tilt follows your lean, in Hz (lower = heavier, trails more; 0 = no weight, follows exactly).", true, 0.0f, true, 30.0f );
+ConVar glean_gun_bounce( "glean_gun_bounce", "0.65", FCVAR_ARCHIVE,
+	"Gyro Lean: damping of the gun's tilt (1 = settles with no overshoot, lower = overshoots and wobbles more).", true, 0.2f, true, 2.0f );
+
 float GyroLean_WeaponRoll()
 {
 	// The view angles the weapon model is placed with already include the camera
-	// roll, so the gun tilts with the camera by itself. Adding the roll again here
-	// rolled the gun twice and swung it around the screen while leaning.
+	// roll, so the gun tilts with the camera by itself; the value returned here is
+	// only the difference between the gun's tilt and the camera's.
 	// glean_weapontilt 0 keeps the gun upright instead (undoes the camera roll).
-	if ( glean_weapontilt.GetBool() )
+	float flCam = GyroLean_CameraLean( s_flClientLean ) * glean_viewroll.GetFloat();
+	if ( !glean_weapontilt.GetBool() )
+		return -flCam;
+
+	// glean_gun_ocr: the gun tilts by the full lean (through the counter-roll zone),
+	// so it leads the camera by up to glean_ocr degrees.
+	float flTarget = glean_gun_ocr.GetBool() ? s_flClientLean * glean_viewroll.GetFloat() : flCam;
+
+	// Weight: the gun's tilt is pulled toward the target by a damped spring, so on
+	// quick rolls it trails a moment, slightly overshoots and settles, and at rest
+	// it sits exactly on the target.
+	static float s_flGun = 0.0f, s_flGunVel = 0.0f;
+	static int s_nFrame = -1;
+	float flHz = glean_gun_weight.GetFloat();
+	if ( flHz <= 0.0f )
 	{
-		// glean_gun_ocr: the gun also tilts through the counter-roll zone, so it
-		// matches the full lean while the camera stays glean_ocr degrees behind.
-		if ( glean_gun_ocr.GetBool() )
-			return ( s_flClientLean - GyroLean_CameraLean( s_flClientLean ) ) * glean_viewroll.GetFloat();
-		return 0.0f;
+		s_flGun = flTarget; s_flGunVel = 0.0f;
 	}
-	return -GyroLean_CameraLean( s_flClientLean ) * glean_viewroll.GetFloat();
+	else if ( s_nFrame != gpGlobals->framecount )
+	{
+		s_nFrame = gpGlobals->framecount;
+		float dt = gpGlobals->frametime;
+		if ( dt <= 0.0f || dt > 0.1f )
+		{
+			s_flGun = flTarget; s_flGunVel = 0.0f; // paused, loading or a hitch: just snap
+		}
+		else
+		{
+			float w = 2.0f * M_PI_F * flHz, z = glean_gun_bounce.GetFloat();
+			int nSteps = (int)ceilf( dt / 0.002f );
+			float h = dt / nSteps;
+			for ( int i = 0; i < nSteps; i++ )
+			{
+				float acc = w * w * ( flTarget - s_flGun ) - 2.0f * z * w * s_flGunVel;
+				s_flGunVel += acc * h;
+				s_flGun += s_flGunVel * h;
+			}
+		}
+	}
+	return s_flGun - flCam;
 }
 
 //-----------------------------------------------------------------------------
