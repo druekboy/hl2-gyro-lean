@@ -2311,6 +2311,42 @@ float CBaseCombatWeapon::GetFireRate( void )
 // Input  :
 // Output :
 //-----------------------------------------------------------------------------
+#if !defined( CLIENT_DLL )
+//-----------------------------------------------------------------------------
+// Gyro Lean: volume of the player's own weapon sounds (NPCs firing the same
+// weapon are not affected). glean_gunvolume scales them all; each weapon also
+// has its own glean_gunvolume_<weapon> on top.
+//-----------------------------------------------------------------------------
+static ConVar glean_gunvolume( "glean_gunvolume", "1", FCVAR_ARCHIVE, "Gyro Lean: volume of your own weapon sounds (0-1).", true, 0.0f, true, 1.0f );
+#define GLEAN_GUNVOL( name, def ) static ConVar glean_gunvolume_##name( "glean_gunvolume_" #name, def, FCVAR_ARCHIVE, "Gyro Lean: volume of your " #name " sounds (0-1), on top of glean_gunvolume.", true, 0.0f, true, 1.0f );
+GLEAN_GUNVOL( pistol, "1" )
+GLEAN_GUNVOL( 357, "1" )
+GLEAN_GUNVOL( smg1, "0.5" )
+GLEAN_GUNVOL( ar2, "1" )
+GLEAN_GUNVOL( shotgun, "1" )
+GLEAN_GUNVOL( crossbow, "1" )
+GLEAN_GUNVOL( rpg, "1" )
+GLEAN_GUNVOL( frag, "1" )
+GLEAN_GUNVOL( crowbar, "1" )
+GLEAN_GUNVOL( physcannon, "1" )
+GLEAN_GUNVOL( bugbait, "1" )
+
+static float GyroLean_GunVolume( CBaseCombatWeapon *pWeapon )
+{
+	float flVol = glean_gunvolume.GetFloat();
+	const char *pszClass = pWeapon->GetClassname();
+	if ( !Q_strnicmp( pszClass, "weapon_", 7 ) )
+	{
+		char szName[64];
+		Q_snprintf( szName, sizeof( szName ), "glean_gunvolume_%s", pszClass + 7 );
+		ConVarRef ref( szName, true );
+		if ( ref.IsValid() )
+			flVol *= ref.GetFloat();
+	}
+	return clamp( flVol, 0.0f, 1.0f );
+}
+#endif
+
 void CBaseCombatWeapon::WeaponSound( WeaponSound_t sound_type, float soundtime /* = 0.0f */ )
 {
 	// If we have some sounds from the weapon classname.txt file, play a random one of them
@@ -2346,6 +2382,25 @@ void CBaseCombatWeapon::WeaponSound( WeaponSound_t sound_type, float soundtime /
 			{
 				filter.UsePredictionRules();
 			}
+#if !defined( CLIENT_DLL )
+			float flGunVol = GetOwner()->IsPlayer() ? GyroLean_GunVolume( this ) : 1.0f;
+			if ( flGunVol < 0.999f )
+			{
+				// Gyro Lean: the player's own weapon, played quieter
+				// (Plays the wave the sound script picked directly, with the lower volume;
+				// SND_CHANGE_VOL can't be used because the engine would then just turn down
+				// the previous shot still playing on the channel instead of firing a new one.)
+				EmitSound_t ep;
+				ep.m_nChannel = params.channel;
+				ep.m_pSoundName = params.soundname;
+				ep.m_flVolume = params.volume * flGunVol;
+				ep.m_SoundLevel = params.soundlevel;
+				ep.m_nPitch = params.pitch;
+				ep.m_flSoundTime = soundtime;
+				EmitSound( filter, GetOwner()->entindex(), ep );
+			}
+			else
+#endif
 			EmitSound( filter, GetOwner()->entindex(), shootsound, NULL, soundtime ); 
 
 #if !defined( CLIENT_DLL )
