@@ -289,6 +289,42 @@ ConVar glean_gun_weight( "glean_gun_weight", "7", FCVAR_ARCHIVE,
 ConVar glean_gun_bounce( "glean_gun_bounce", "0.65", FCVAR_ARCHIVE,
 	"Gyro Lean: damping of the gun's tilt (1 = settles with no overshoot, lower = overshoots and wobbles more).", true, 0.2f, true, 2.0f );
 
+ConVar glean_gun_heft( "glean_gun_heft", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = each weapon has its own weight for the lean tilt (pistol light and quick, RPG heavy and slow); 0 = all the same." );
+
+// How quickly each weapon's tilt follows the lean, as a multiple of glean_gun_weight.
+// Lower = heavier (trails more and settles slower).
+static float GyroLean_WeaponHeft()
+{
+	if ( !glean_gun_heft.GetBool() )
+		return 1.0f;
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	C_BaseCombatWeapon *pWeapon = pPlayer ? pPlayer->GetActiveWeapon() : NULL;
+	if ( !pWeapon )
+		return 1.0f;
+	static const struct { const char *pszClass; float flMul; } s_Heft[] =
+	{
+		{ "weapon_frag",       1.40f },
+		{ "weapon_bugbait",    1.40f },
+		{ "weapon_pistol",     1.30f },
+		{ "weapon_crowbar",    1.15f },
+		{ "weapon_357",        1.00f },
+		{ "weapon_smg1",       1.00f },
+		{ "weapon_ar2",        0.85f },
+		{ "weapon_shotgun",    0.85f },
+		{ "weapon_crossbow",   0.75f },
+		{ "weapon_physcannon", 0.65f },
+		{ "weapon_rpg",        0.60f },
+	};
+	const char *pszName = pWeapon->GetWpnData().szClassName;
+	for ( int i = 0; i < ARRAYSIZE( s_Heft ); i++ )
+	{
+		if ( !Q_stricmp( pszName, s_Heft[i].pszClass ) )
+			return s_Heft[i].flMul;
+	}
+	return 1.0f;
+}
+
 float GyroLean_WeaponRoll()
 {
 	// The view angles the weapon model is placed with already include the camera
@@ -308,7 +344,7 @@ float GyroLean_WeaponRoll()
 	// it sits exactly on the target.
 	static float s_flGun = 0.0f, s_flGunVel = 0.0f;
 	static int s_nFrame = -1;
-	float flHz = glean_gun_weight.GetFloat();
+	float flHz = glean_gun_weight.GetFloat() * GyroLean_WeaponHeft();
 	if ( flHz <= 0.0f )
 	{
 		s_flGun = flTarget; s_flGunVel = 0.0f;
