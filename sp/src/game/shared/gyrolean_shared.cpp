@@ -419,6 +419,32 @@ CON_COMMAND( glean_prompts_reload, "Gyro Lean: reload cfg/glean_prompts.txt (but
 	Msg( "Gyro Lean: button prompt names %s.\n", s_pPromptNames ? "loaded" : "not found (cfg/glean_prompts.txt)" );
 }
 
+// Finds the key for an action named in an on-screen prompt (%+speed% etc.),
+// knowing where this mod moved things: sprint (and the buggy's boost) is the
+// sprint toggle on the left stick, and in a vehicle the handbrake is crouch.
+const char *GyroLean_LookupBinding( const char *pszBinding )
+{
+	if ( !pszBinding )
+		return NULL;
+	if ( *pszBinding == '+' )
+		pszBinding++;
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	bool bVehicle = pPlayer && pPlayer->IsInAVehicle();
+	if ( !Q_stricmp( pszBinding, "speed" ) )
+	{
+		const char *pszKey = engine->Key_LookupBinding( "glean_sprint_toggle" );
+		if ( pszKey )
+			return pszKey;
+	}
+	if ( bVehicle && !Q_stricmp( pszBinding, "jump" ) )
+	{
+		const char *pszKey = engine->Key_LookupBinding( "duck" );
+		if ( pszKey )
+			return pszKey;
+	}
+	return engine->Key_LookupBinding( pszBinding );
+}
+
 const char *GyroLean_PromptName( const char *pszKey )
 {
 	if ( !pszKey || !pszKey[0] || !glean_prompts.GetBool() )

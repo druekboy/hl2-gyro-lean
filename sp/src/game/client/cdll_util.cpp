@@ -964,7 +964,7 @@ void UTIL_ReplaceKeyBindings( const wchar_t *inbuf, int inbufsizebytes, OUT_Z_BY
 				char binding[64];
 				g_pVGuiLocalize->ConvertUnicodeToANSI( token, binding, sizeof(binding) );
 
-				const char *key = GyroLean_PromptName( engine->Key_LookupBinding( *binding == '+' ? binding + 1 : binding ) );
+				const char *key = GyroLean_PromptName( GyroLean_LookupBinding( binding ) );
 				if ( !key )
 				{
 					key = IsX360() ? "" : "< not bound >";

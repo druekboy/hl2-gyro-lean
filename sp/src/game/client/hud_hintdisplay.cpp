@@ -599,7 +599,7 @@ bool CHudHintKeyDisplay::SetHintText( const char *text )
 			}
 			else
 			{
-				const char *key = GyroLean_PromptName( engine->Key_LookupBinding( *binding == '+' ? binding + 1 : binding ) );
+				const char *key = GyroLean_PromptName( GyroLean_LookupBinding( binding ) );
 #ifdef MAPBASE
 				if ( !key )
 				{

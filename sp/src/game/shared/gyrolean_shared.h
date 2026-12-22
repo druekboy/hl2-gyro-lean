@@ -43,6 +43,7 @@ float GyroLean_ClientLean();
 float GyroLean_WeaponRoll();
 // Display name for a key in on-screen button prompts (from cfg/glean_prompts.txt).
 const char *GyroLean_PromptName( const char *pszKey );
+const char *GyroLean_LookupBinding( const char *pszBinding );
 #else
 // Called for every user command on the server.
 void GyroLean_ServerCommand( CBasePlayer *pPlayer, float flLeanDeg );
