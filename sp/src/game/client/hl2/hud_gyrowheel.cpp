@@ -50,6 +50,12 @@ static void WheelDown() { s_bWheelButton = true; }
 static void WheelUp() { s_bWheelButton = false; }
 static ConCommand cmd_wheel_down( "+glean_wheel", WheelDown, "Gyro Lean: hold to open the weapon wheel." );
 static ConCommand cmd_wheel_up( "-glean_wheel", WheelUp, "Gyro Lean: release the weapon wheel." );
+// +glean_wheel2 / -glean_wheel2: the second wheel (L2): RPG, grenades, pheropods; gravity gun on a tap.
+static bool s_bWheelButton2 = false;
+static void Wheel2Down() { s_bWheelButton2 = true; }
+static void Wheel2Up() { s_bWheelButton2 = false; }
+static ConCommand cmd_wheel2_down( "+glean_wheel2", Wheel2Down, "Gyro Lean: hold to open the explosives wheel." );
+static ConCommand cmd_wheel2_up( "-glean_wheel2", Wheel2Up, "Gyro Lean: release the explosives wheel." );
 
 //-----------------------------------------------------------------------------
 // Right stick = neck. Where the stick points is where the head wants to look
@@ -424,7 +430,8 @@ private:
 	bool m_bOpen;
 	bool m_bWaitCenter;		// after switching, wait for the stick to come back first
 	bool m_bUsedThisPress;	// hold mode: already picked during this press of the wheel button
-	bool m_bCrowbarOnly;	// R2 held with only the crowbar carried (no wheel shown)
+	bool m_bCrowbarOnly;	// trigger held with only the centre weapon carried (no wheel shown)
+	int m_iSet;		// which wheel: 0 = guns (R2, crowbar in the centre), 1 = explosives (L2, gravity gun)
 	int m_nCount;
 	CHandle< C_BaseCombatWeapon > m_hWeapons[ GW_MAX ];
 	CHandle< C_BaseCombatWeapon > m_hPointed;
@@ -440,22 +447,39 @@ DECLARE_HUDELEMENT( CHudGyroWheel );
 
 static CHudGyroWheel *s_pGyroWheel = NULL;
 
-static bool GyroWheel_IsCrowbar( C_BaseCombatWeapon *pWeapon )
+static bool GyroWheel_IsClass( C_BaseCombatWeapon *pWeapon, const char *pszClass )
 {
-	return pWeapon && !Q_stricmp( pWeapon->GetWpnData().szClassName, "weapon_crowbar" );
+	return pWeapon && !Q_stricmp( pWeapon->GetWpnData().szClassName, pszClass );
 }
 
-static C_BaseCombatWeapon *GyroWheel_FindCrowbar( C_BasePlayer *pPlayer )
+// The weapon in the centre of each wheel, taken out by a tap of its trigger.
+static bool GyroWheel_IsCenter( C_BaseCombatWeapon *pWeapon, int iSet )
+{
+	return GyroWheel_IsClass( pWeapon, iSet == 1 ? "weapon_physcannon" : "weapon_crowbar" );
+}
+
+// Weapons that go on the explosives wheel (L2). Everything else goes on the guns wheel (R2).
+static bool GyroWheel_IsExplosive( C_BaseCombatWeapon *pWeapon )
+{
+	return GyroWheel_IsClass( pWeapon, "weapon_rpg" ) || GyroWheel_IsClass( pWeapon, "weapon_frag" ) || GyroWheel_IsClass( pWeapon, "weapon_bugbait" );
+}
+
+static C_BaseCombatWeapon *GyroWheel_FindCenter( C_BasePlayer *pPlayer, int iSet )
 {
 	if ( !pPlayer )
 		return NULL;
 	for ( int i = 0; i < MAX_WEAPONS; i++ )
 	{
 		C_BaseCombatWeapon *pWeapon = pPlayer->GetWeapon( i );
-		if ( GyroWheel_IsCrowbar( pWeapon ) )
+		if ( GyroWheel_IsCenter( pWeapon, iSet ) )
 			return pWeapon;
 	}
 	return NULL;
+}
+
+static C_BaseCombatWeapon *GyroWheel_FindCrowbar( C_BasePlayer *pPlayer )
+{
+	return GyroWheel_FindCenter( pPlayer, 0 );
 }
 
 // Crowbar on the right stick click (bind it to JOY10). Works any time; while the
@@ -485,6 +509,7 @@ CHudGyroWheel::CHudGyroWheel( const char *pElementName ) : CHudElement( pElement
 	m_bWaitCenter = false;
 	m_bUsedThisPress = false;
 	m_bCrowbarOnly = false;
+	m_iSet = 0;
 	m_nCount = 0;
 	m_nWhiteTex = -1;
 	m_hIconFont = m_hIconGlowFont = m_hIconSmallFont = m_hTextFont = 0;
@@ -536,8 +561,10 @@ void CHudGyroWheel::BuildList()
 		C_BaseCombatWeapon *pWeapon = pPlayer->GetWeapon( i );
 		if ( !pWeapon || !pWeapon->VisibleInWeaponSelection() )
 			continue;
-		if ( GyroWheel_IsCrowbar( pWeapon ) )
-			continue; // the crowbar sits in the centre (tap R2 without moving the stick)
+		if ( GyroWheel_IsCenter( pWeapon, 0 ) || GyroWheel_IsCenter( pWeapon, 1 ) )
+			continue; // crowbar / gravity gun sit in the centres (tap R2 / L2 without moving the stick)
+		if ( GyroWheel_IsExplosive( pWeapon ) != ( m_iSet == 1 ) )
+			continue; // belongs on the other wheel
 		m_hWeapons[ m_nCount++ ] = pWeapon;
 	}
 
@@ -597,7 +624,15 @@ void CHudGyroWheel::OnThink()
 		// (back to centre) or R2 is let go, whichever comes first. Letting go of R2
 		// without having pointed at anything just closes the wheel.
 		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
-		if ( !s_bWheelButton )
+		// Which wheel: chosen by the trigger that opened it; the other trigger is
+		// ignored until this one is let go.
+		if ( !m_bOpen && !m_bCrowbarOnly && !m_bUsedThisPress )
+		{
+			if ( s_bWheelButton ) m_iSet = 0;
+			else if ( s_bWheelButton2 ) m_iSet = 1;
+		}
+		bool bHeld = ( m_iSet == 1 ) ? s_bWheelButton2 : s_bWheelButton;
+		if ( !bHeld )
 		{
 			if ( m_bOpen || m_bCrowbarOnly )
 			{
@@ -608,9 +643,9 @@ void CHudGyroWheel::OnThink()
 				}
 				else if ( pPlayer )
 				{
-					// R2 pressed and let go without moving the stick: take out the crowbar
-					// (it sits in the centre of the wheel).
-					C_BaseCombatWeapon *pCrowbar = GyroWheel_FindCrowbar( pPlayer );
+					// Trigger pressed and let go without moving the stick: take out the
+					// centre weapon (crowbar on R2, gravity gun on L2).
+					C_BaseCombatWeapon *pCrowbar = GyroWheel_FindCenter( pPlayer, m_iSet );
 					if ( pCrowbar && pCrowbar != pPlayer->GetActiveWeapon() )
 					{
 						if ( pCrowbar->CanBeSelected() ) { ::input->MakeWeaponSelection( pCrowbar ); pPlayer->EmitSound( "Player.WeaponSelected" ); }
@@ -628,8 +663,8 @@ void CHudGyroWheel::OnThink()
 		BuildList();
 		if ( pPlayer && m_nCount <= 0 && !m_bOpen )
 		{
-			// Nothing but the crowbar: no wheel to show, but a tap of R2 (stick left
-			// alone) still takes the crowbar out on release.
+			// Nothing on this wheel: no wheel to show, but a tap of the trigger (stick
+			// left alone) still takes the centre weapon out on release.
 			if ( flMag >= glean_wheel_open.GetFloat() ) { m_bCrowbarOnly = false; m_bUsedThisPress = true; }
 			else m_bCrowbarOnly = true;
 			return;
@@ -833,7 +868,7 @@ void CHudGyroWheel::Paint()
 	}
 
 	// Crowbar in the centre: click the right stick to take it out.
-	C_BaseCombatWeapon *pCrowbar = GyroWheel_FindCrowbar( pPlayer );
+	C_BaseCombatWeapon *pCrowbar = GyroWheel_FindCenter( pPlayer, m_iSet );
 	if ( pCrowbar )
 		DrawIcon( pCrowbar, cx, cy - (int)( flInner * 0.55f ), flInner * 0.9f, pCrowbar == pActive, clrIcon );
 
