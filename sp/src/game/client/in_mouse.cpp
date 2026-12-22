@@ -679,6 +679,20 @@ void CInput::MouseMove( CUserCmd *cmd )
 		// Let the client mode at the mouse input before it's used
 		g_pClientMode->OverrideMouseInput( &mouse_x, &mouse_y );
 
+		// Gyro Lean: undo the part of the firmware's aim rotation that the camera
+		// doesn't roll by (the counter-roll zone), so gyro moves follow the screen.
+		{
+			extern float GyroLean_CounterRoll();
+			float flD = GyroLean_CounterRoll();
+			if ( flD != 0.0f )
+			{
+				float c = cosf( DEG2RAD( flD ) ), sn = sinf( DEG2RAD( flD ) );
+				float mx = mouse_x, my = mouse_y;
+				mouse_x = mx * c + my * sn;
+				mouse_y = my * c - mx * sn;
+			}
+		}
+
 		// Add mouse X/Y movement to cmd
 		ApplyMouse( viewangles, cmd, mouse_x, mouse_y );
 

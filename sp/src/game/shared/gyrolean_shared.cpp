@@ -279,6 +279,20 @@ static float GyroLean_CameraLean( float flLean )
 	return ( flLean < 0.0f ) ? -flOut : flOut;
 }
 
+ConVar glean_ocr_aimfix( "glean_ocr_aimfix", "1", FCVAR_ARCHIVE,
+	"Gyro Lean: 1 = turn the gyro aim back by the counter-roll, so moving the controller along its own axes moves the crosshair along the screen's axes (-1 if it made it worse, 0 = off)." );
+
+// Degrees the camera is rolled less than the lean (the counter-roll). The
+// firmware turns the gyro aim by the full lean; the camera is only rolled by the
+// lean minus this, so the mouse code turns the aim back by this much.
+float GyroLean_CounterRoll()
+{
+	if ( glean_ocr_aimfix.GetFloat() == 0.0f )
+		return 0.0f;
+	float flD = s_flClientLean - GyroLean_CameraLean( s_flClientLean ) * glean_viewroll.GetFloat();
+	return flD * glean_ocr_aimfix.GetFloat();
+}
+
 float GyroLean_ClientLean()
 {
 	return s_flClientLean;
