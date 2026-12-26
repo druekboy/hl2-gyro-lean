@@ -19,7 +19,12 @@
 			"game+mod+mod_write+default_write_path"		"|gameinfo_path|."
 			"gamebin"			"|gameinfo_path|bin"
 
-			// Source SDK Base 2013 Singleplayer has the whole episode (maps included),
+			// The maps come first, as loose files from the Half-Life 2 install. Loaded from
+			// inside the SDK's archive, the engine can't open the files packed in each map
+			// (its reflection textures) and falls back to a generic one everywhere.
+			"game"				"|all_source_engine_paths|../Half-Life 2/episodic"
+
+			// Source SDK Base 2013 Singleplayer has the whole episode otherwise,
 			// matching the engine the mod runs on.
 			"game_lv"			"hl2/hl2_lv.vpk"
 			"game+mod"			"|all_source_engine_paths|episodic/ep1_pak.vpk"
