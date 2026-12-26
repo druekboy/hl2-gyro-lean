@@ -312,7 +312,7 @@ void GyroLean_Frame(ref_params_s* pparams)
 	}
 #endif
 	if (0 != glean_debug->value)
-		gEngfuncs.Con_NPrintf(1, "lean %+.1f  roll %+.1f  gun %+.1f  peek %.1f  neck %+.1f %+.1f  pad %d", gl.lean, GyroLean_CameraRoll(), gl.gun, gl.offset.Length(), gl.nY, gl.nP, (int)pad);
+		gEngfuncs.Con_NPrintf(1, "lean %+.1f  roll %+.1f  gun %+.1f  peek %.1f  neck %+.1f %+.1f  pad %d", gl.lean, GyroLean_CameraRoll(), gl.gun, gl.offset.Length(), gl.nY, gl.nP, pad ? in.source : 0);
 }
 
 //============================================================================

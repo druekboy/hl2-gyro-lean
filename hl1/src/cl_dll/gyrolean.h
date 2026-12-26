@@ -20,5 +20,6 @@ struct GyroPad
 	float lt, rt;			// 0 to 1
 	float lx, ly, rx, ry;	// -1 to 1, + = right / up
 	unsigned int buttons;	// one bit each, in the order the game numbers them (SDL's)
+	int source;				// 1 = XInput, 2 = its driver
 };
 bool GyroLean_ReadPad(GyroPad& pad);
