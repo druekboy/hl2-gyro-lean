@@ -1,16 +1,46 @@
 diff --git a/cl_dll/CMakeLists.txt b/cl_dll/CMakeLists.txt
-index 87735d4..f5fcbcc 100644
+index 87735d4..fb69864 100644
 --- a/cl_dll/CMakeLists.txt
 +++ b/cl_dll/CMakeLists.txt
-@@ -78,6 +78,8 @@ target_sources(client PRIVATE
+@@ -78,6 +78,10 @@ target_sources(client PRIVATE
  	ev_common.cpp
  	ev_hldm.cpp
  	flashlight.cpp
 +	gyrolean.cpp
++	gyrolean_story.cpp
++	gyrolean_wheel.cpp
 +	gyrolean_xinput.cpp
  	GameStudioModelRenderer.cpp
  	geiger.cpp
  	health.cpp
+diff --git a/cl_dll/ammo.cpp b/cl_dll/ammo.cpp
+index 9ce1be1..c5f04be 100644
+--- a/cl_dll/ammo.cpp
++++ b/cl_dll/ammo.cpp
+@@ -20,6 +20,7 @@
+ 
+ #include "hud.h"
+ #include "cl_util.h"
++#include "gyrolean.h"
+ #include "parsemsg.h"
+ #include "pm_shared.h"
+ 
+@@ -324,6 +325,7 @@ bool CHudAmmo::VidInit()
+ 
+ 	gHR.iHistoryGap = V_max(gHR.iHistoryGap, gHUD.GetSpriteRect(m_HUD_bucket0).bottom - gHUD.GetSpriteRect(m_HUD_bucket0).top);
+ 
++	GyroWheel_VidInit();
+ 	// If we've already loaded weapons, let's get new sprites
+ 	gWR.LoadAllWeaponSprites();
+ 
+@@ -612,6 +614,7 @@ bool CHudAmmo::MsgFunc_CurWeapon(const char* pszName, int iSize, void* pbuf)
+ 		return true;
+ 
+ 	m_pWeapon = pWeapon;
++	GyroWheel_Holding(iId);
+ 
+ 	if (gHUD.m_iFOV >= 90)
+ 	{ // normal crosshairs
 diff --git a/cl_dll/cl_util.h b/cl_dll/cl_util.h
 index 824c2d5..bdf182a 100644
 --- a/cl_dll/cl_util.h
@@ -70,7 +100,7 @@ index c505009..7a113b9 100644
  	HOOK_MESSAGE(ResetHUD);
  	HOOK_MESSAGE(GameMode);
 diff --git a/cl_dll/hud_redraw.cpp b/cl_dll/hud_redraw.cpp
-index be8ac73..f91b8b5 100644
+index be8ac73..1d278fc 100644
 --- a/cl_dll/hud_redraw.cpp
 +++ b/cl_dll/hud_redraw.cpp
 @@ -16,6 +16,7 @@
@@ -81,12 +111,15 @@ index be8ac73..f91b8b5 100644
  #include "cl_util.h"
  
  #include "vgui_TeamFortressViewport.h"
-@@ -159,6 +160,9 @@ bool CHud::Redraw(float flTime, bool intermission)
+@@ -159,6 +160,12 @@ bool CHud::Redraw(float flTime, bool intermission)
  		}
  	}
  
 +	if (!intermission && (m_iHideHUDDisplay & HIDEHUD_ALL) == 0)
++	{
 +		GyroLean_DrawCrosshair();
++		GyroWheel_Draw();
++	}
 +
  	// are we in demo mode? do we need to draw the logo in the top corner?
  	if (0 != m_iLogo)
@@ -538,14 +571,16 @@ index 28b9830..cf576bf 100644
  	return pRocket;
  }
 diff --git a/projects/vs2019/hl_cdll.vcxproj b/projects/vs2019/hl_cdll.vcxproj
-index 7d7d2c0..0154f88 100644
+index 7d7d2c0..33787ec 100644
 --- a/projects/vs2019/hl_cdll.vcxproj
 +++ b/projects/vs2019/hl_cdll.vcxproj
-@@ -144,6 +144,8 @@ cmd /c ""$(ProjectDir)..\..\filecopy.bat" "$(SolutionDir)../../network" "" "delt
+@@ -144,6 +144,10 @@ cmd /c ""$(ProjectDir)..\..\filecopy.bat" "$(SolutionDir)../../network" "" "delt
      <ClCompile Include="..\..\cl_dll\hud_update.cpp" />
      <ClCompile Include="..\..\cl_dll\input.cpp" />
      <ClCompile Include="..\..\cl_dll\inputw32.cpp" />
 +    <ClCompile Include="..\..\cl_dll\gyrolean.cpp" />
++    <ClCompile Include="..\..\cl_dll\gyrolean_story.cpp" />
++    <ClCompile Include="..\..\cl_dll\gyrolean_wheel.cpp" />
 +    <ClCompile Include="..\..\cl_dll\gyrolean_xinput.cpp" />
      <ClCompile Include="..\..\cl_dll\interpolation.cpp" />
      <ClCompile Include="..\..\cl_dll\in_camera.cpp" />

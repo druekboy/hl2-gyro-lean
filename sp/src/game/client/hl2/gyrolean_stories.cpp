@@ -1,6 +1,6 @@
 //========= Gyro Lean for Half-Life 2 (Mapbase / Source SDK 2013) ============//
 //
-// The story picker: Half-Life 2, Episode One and Episode Two in one place.
+// The story picker: Half-Life, Half-Life 2, Episode One and Episode Two in one place.
 // It opens when Half-Life 2 starts, and from "Change story" in every game's menu
 // (console: glean_stories). The pictures are Valve's own, from the Orange Box's
 // game chooser; they are in Half-Life 2's files, which all three games load.
@@ -29,13 +29,14 @@ bool GyroLean_HasStory( const char *pszThisGameDir, const char *pszFolder );
 
 struct GyroStory_t
 {
-	const char *pszFolder;	// next to this game's folder
+	const char *pszFolder;	// next to this game's folder (Half-Life: inside its own game)
 	const char *pszArt;		// vgui/gyrolean/<art> (tile) and <art>_wide (full screen)
 	const char *pszPicture;	// the same full-screen picture, shown while the game restarts
 };
 
 static const GyroStory_t s_Stories[] =
 {
+	{ "gyrolean_hl1", "hl1", "materials/vgui/gyrolean/hl1_wide.vtf" },
 	{ "gyrolean_hl2", "hl2", "materials/vgui/appchooser/background_hl2_widescreen.vtf" },
 	{ "gyrolean_ep1", "ep1", "materials/vgui/appchooser/background_episodic_widescreen.vtf" },
 	{ "gyrolean_ep2", "ep2", "materials/vgui/appchooser/background_ep2_widescreen.vtf" },
@@ -109,7 +110,7 @@ CGyroStories::CGyroStories( VPANEL parent ) : BaseClass( NULL, "GyroStories" )
 	const char *pszSelf = GyroStories_Self();
 	for ( int i = 0; i < MAX_STORIES; i++ )
 	{
-		if ( !GyroLean_HasStory( engine->GetGameDirectory(), s_Stories[i].pszFolder ) )
+		if ( !GyroLean_HasStory( engine->GetGameDirectory(), s_Stories[i].pszFolder ) || !filesystem->FileExists( s_Stories[i].pszPicture, "GAME" ) )
 			continue;
 		if ( !Q_stricmp( pszSelf, s_Stories[i].pszFolder ) )
 			m_iSelf = m_nCount;
@@ -257,6 +258,10 @@ void CGyroStories::Choose()
 	CUtlBuffer buf;
 	if ( filesystem->ReadFile( story.pszPicture, "GAME", buf ) )
 		filesystem->WriteFile( "gyrolean_switch.vtf", "MOD", buf );
+	// ... and Half-Life 2's, for the way back from Half-Life.
+	CUtlBuffer home;
+	if ( !Q_stricmp( story.pszFolder, "gyrolean_hl1" ) && filesystem->ReadFile( "materials/vgui/appchooser/background_hl2_widescreen.vtf", "GAME", home ) )
+		filesystem->WriteFile( "../gyrolean_hl2/gyrolean_home.vtf", "MOD", home );
 
 	if ( !GyroLean_StartStory( engine->GetGameDirectory(), story.pszFolder, szPicture ) )
 	{
@@ -370,7 +375,7 @@ void CGyroStories::Paint()
 	}
 }
 
-CON_COMMAND( glean_stories, "Gyro Lean: choose which Half-Life 2 story to play." )
+CON_COMMAND( glean_stories, "Gyro Lean: choose which Half-Life story to play." )
 {
 	if ( s_pStories )
 		s_pStories->Open();

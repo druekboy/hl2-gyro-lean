@@ -139,7 +139,7 @@ static BOOL CALLBACK FindGameProc( HWND hWnd, LPARAM lParam )
 	DWORD nPid = 0;
 	GetWindowThreadProcessId( hWnd, &nPid );
 	wchar_t szClass[64];
-	if ( nPid == pFind->nPid && GetClassNameW( hWnd, szClass, 64 ) && !wcscmp( szClass, L"Valve001" ) )
+	if ( nPid == pFind->nPid && GetClassNameW( hWnd, szClass, 64 ) && ( !wcscmp( szClass, L"Valve001" ) || !wcscmp( szClass, L"SDL_app" ) ) && IsWindowVisible( hWnd ) )
 	{
 		pFind->hWnd = hWnd;
 		return FALSE;
@@ -231,7 +231,24 @@ int WINAPI WinMain( HINSTANCE hInst, HINSTANCE, LPSTR, int )
 	SetForegroundWindow( hCover );
 	InvalidateRect( hCover, NULL, FALSE );
 
-	// 2) Start the new one.
+	// 2) Start the new one. Going between Half-Life and Half-Life 2 it must not think it's
+	// still the old game, so drop what Steam passed along: it works it out by itself.
+	if ( GetEnvironmentVariableW( L"GLEAN_OTHER_ENGINE", NULL, 0 ) )
+	{
+		wchar_t *pszEnv = GetEnvironmentStringsW();
+		for ( wchar_t *p = pszEnv; p && *p; p += wcslen( p ) + 1 )
+		{
+			wchar_t szName[128];
+			wchar_t *pEnd = wcschr( p + 1, L'=' );
+			if ( !pEnd || pEnd - p >= 128 || ( _wcsnicmp( p, L"Steam", 5 ) && _wcsnicmp( p, L"SDL_", 4 ) && _wcsnicmp( p, L"GLEAN_", 6 ) ) )
+				continue;
+			wcsncpy( szName, p, pEnd - p );
+			szName[pEnd - p] = 0;
+			SetEnvironmentVariableW( szName, NULL );
+		}
+		if ( pszEnv )
+			FreeEnvironmentStringsW( pszEnv );
+	}
 	STARTUPINFOW si;
 	PROCESS_INFORMATION pi;
 	ZeroMemory( &si, sizeof( si ) );

@@ -21,6 +21,7 @@
 #include "com_model.h"
 #include "gyrolean.h"
 #include "gyrolean_offset.h"
+#include "gyrolean_story.h"
 
 #include <algorithm>
 
@@ -45,7 +46,8 @@ static struct
 	// neck, degrees, + = right / up
 	float fY, fP, sVy, sVp, nY, nP, hVy, hVp;
 	float gX, gY, aX, aY, lpX[4], lpY[4];
-	bool lpReady;
+	bool lpReady, wait;	// wait: until the stick is back after the weapon wheel
+	float rest;
 	// crosshair, as the game last asked for it
 	HSPRITE cross;
 	Rect rcCross;
@@ -60,6 +62,28 @@ static void Walk_f()
 {
 	s_bWalk = !s_bWalk;
 	gEngfuncs.pfnClientCmd(s_bWalk ? "+speed\n" : "-speed\n");
+}
+
+static void Stories_f()
+{
+	if (!GyroStory_Available())
+	{
+		gEngfuncs.Con_Printf("Gyro Lean: the story picker needs Gyro Lean for Half-Life 2.\n");
+		return;
+	}
+	// In the middle of a game: keep a save, so nothing is lost by switching.
+	const char* map = gEngfuncs.pfnGetLevelName();
+	if (map && *map && g_iAlive && gEngfuncs.GetMaxClients() == 1)
+		gEngfuncs.pfnClientCmd("save changestory\n");
+	if (GyroStory_Open())
+		gEngfuncs.pfnClientCmd("quit\n");
+	else
+		gEngfuncs.Con_Printf("Gyro Lean: couldn't start the story picker.\n");
+}
+
+void GyroLean_TakeSettings()
+{
+	GyroStory_TakeSettings([](const char* name, const char* value) { gEngfuncs.Cvar_Set((char*)name, (char*)value); });
 }
 
 void GyroLean_Init()
@@ -90,7 +114,10 @@ void GyroLean_Init()
 	glean_neck_deadzone = reg("glean_neck_deadzone", "0.12");
 	glean_stick_curve = reg("glean_stick_curve", "1");		// left stick: 0 = linear, 1 = finer at small tilts
 	glean_debug = gEngfuncs.pfnRegisterVariable("glean_debug", "0", 0);
+	GyroWheel_Init();
+	gEngfuncs.pfnAddCommand("glean_stories", Stories_f);	// "Change story" in the menu
 	gEngfuncs.pfnAddCommand("glean_walk", Walk_f);			// walk / run toggle
+	GyroLean_TakeSettings();
 }
 
 //============================================================================
@@ -198,9 +225,27 @@ static void ResetNeck()
 	gl.lpReady = false;
 }
 
-static void UpdateNeck(float dt, float x, float y)
+static void UpdateNeck(float dt, float x, float y, bool wheel)
 {
 	const float raw = sqrt(x * x + y * y);
+
+	// The wheel borrows the stick. Afterwards the neck waits until the stick has rested in
+	// the middle for a moment, so its spring back (and bounce) can't turn the head.
+	if (wheel)
+	{
+		gl.wait = true;
+		gl.rest = 0.0f;
+	}
+	else if (gl.wait)
+	{
+		gl.rest = raw < std::min(0.15f, glean_neck_deadzone->value) ? gl.rest + dt : 0.0f;
+		gl.wait = gl.rest < 0.12f;
+	}
+	if (gl.wait)
+	{
+		gl.lpReady = false;
+		gl.gX = gl.aX = x; gl.gY = gl.aY = y;
+	}
 
 	// steady the stick
 	if (glean_neck_lowpass->value > 0.0f)
@@ -240,7 +285,7 @@ static void UpdateNeck(float dt, float x, float y)
 	}
 	float tY = 0.0f, tP = 0.0f;
 	const float dz = Between(glean_neck_deadzone->value, 0.0f, 0.9f);
-	if (m > dz)
+	if (m > dz && !gl.wait)
 	{
 		const float r = pow(std::min(1.0f, (m - dz) / (1.0f - dz)), std::max(1.0f, glean_neck_curve->value)) / m;
 		tY = x * r * glean_neck_reach_h->value;
@@ -285,8 +330,9 @@ void GyroLean_Frame(ref_params_s* pparams)
 		target = Between((in.rt - in.lt) * glean_fullscale->value, -GLEAN_MAX, GLEAN_MAX);
 	UpdateLean(dt, target);
 
+	const bool wheel = GyroWheel_Frame(can && pad, in.rx, in.ry);
 	if (can && pad && GyroNeck_Enabled())
-		UpdateNeck(dt, in.rx, in.ry);
+		UpdateNeck(dt, in.rx, in.ry, wheel);
 	else
 		ResetNeck();
 

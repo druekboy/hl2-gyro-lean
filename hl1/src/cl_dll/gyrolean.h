@@ -3,6 +3,7 @@
 struct ref_params_s;
 
 void GyroLean_Init();
+void GyroLean_TakeSettings();								// once every setting exists
 void GyroLean_Frame(struct ref_params_s* pparams);			// reads the controller, once per frame
 float GyroLean_CommandLean();								// lean to send to the server, degrees
 void GyroLean_GetOffset(float* offset);						// how far the eyes are moved
@@ -14,6 +15,12 @@ bool GyroNeck_Enabled();
 float GyroLean_StickCurve(float x);							// left stick
 void GyroLean_SetCrosshair(int hspr, struct Rect rc, int r, int g, int b);
 void GyroLean_DrawCrosshair();
+
+void GyroWheel_Init();
+void GyroWheel_VidInit();
+bool GyroWheel_Frame(bool can, float x, float y);			// true = the wheel is using the stick
+void GyroWheel_Holding(int id);								// the weapon in hand
+void GyroWheel_Draw();
 
 struct GyroPad
 {

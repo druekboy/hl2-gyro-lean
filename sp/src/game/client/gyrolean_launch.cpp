@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include "../../../../hl1/src/cl_dll/gyrolean_settings.h"	// shared with Half-Life
 
 namespace
 {
@@ -41,6 +42,24 @@ namespace
 			strOut.append( buf, n );
 		fclose( fp );
 		return true;
+	}
+
+	// Half-Life isn't one of the folders above: it has its own engine, in steamapps\common.
+	const char *HL1_MOD = "gyrolean_hl1";
+	std::string HalfLifeDir( const std::string &strParent )
+	{
+		return strParent.substr( 0, strParent.rfind( '\\' ) ) + "\\common\\Half-Life";
+	}
+
+	// If Half-Life was played last, take the settings both share from there.
+	bool SyncFromHalfLife( const std::string &strParent, const std::string &strSelf, ULONGLONG nNewestHere )
+	{
+		std::string strFrom, strOwn, strTheirs = HalfLifeDir( strParent ) + "\\" + HL1_MOD + "\\config.cfg";
+		std::string strOurs = strParent + "\\" + strSelf + "\\cfg\\config.cfg";
+		if ( GyroSettings::Saved( strTheirs ) <= nNewestHere || !GyroSettings::Read( strTheirs, strFrom ) || !GyroSettings::Read( strOurs, strOwn ) || strOwn.size() < 200 )
+			return false;
+		std::string strNew = GyroSettings::Share( strFrom, strOwn );
+		return strNew != strOwn && GyroSettings::Write( strOurs, strNew );
 	}
 
 	bool WriteTime( const std::string &strPath, FILETIME *pTime )
@@ -146,12 +165,25 @@ std::string GyroLean_MergeConfig( const std::string &strFrom, const std::string 
 
 // Called once at startup, before the engine reads config.cfg: whichever story was
 // played last has the latest settings, so take them over. Returns true if it did.
+static bool GyroLean_SyncStories( const std::string &strParent, const std::string &strSelf );
 bool GyroLean_SyncSettings( const char *pszGameDir )
 {
 	std::string strParent, strSelf;
 	if ( !SplitGameDir( pszGameDir, strParent, strSelf ) )
 		return false;
+	ULONGLONG nNewest = 0;
+	for ( int i = 0; i < NUM_GAMES; i++ )
+	{
+		ULONGLONG n = GyroSettings::Saved( strParent + "\\" + s_pszGames[i] + "\\cfg\\config.cfg" );
+		if ( n > nNewest )
+			nNewest = n;
+	}
+	bool bStories = GyroLean_SyncStories( strParent, strSelf );
+	return SyncFromHalfLife( strParent, strSelf, nNewest ) || bStories;
+}
 
+static bool GyroLean_SyncStories( const std::string &strParent, const std::string &strSelf )
+{
 	static const char *whole[] = { "\\cfg\\360controller.cfg", "\\cfg\\glean_prompts.txt" };
 	for ( int i = 0; i < 2; i++ )
 	{
@@ -231,6 +263,19 @@ bool GyroLean_StartStory( const char *pszThisGameDir, const char *pszFolder, con
 	strDir.erase( strDir.rfind( '\\' ) );
 
 	std::string strNew = GyroLean_NewCommandLine( GetCommandLineA(), szExe, ( strParent + "\\" + pszFolder ).c_str() );
+	bool bHalfLife = !_stricmp( pszFolder, HL1_MOD );
+	if ( bHalfLife )
+	{
+		// Leave a note of how to come back: Half-Life 2 with these options and the picker open.
+		std::string strHome = GyroLean_NewCommandLine( GetCommandLineA(), szExe, ( strParent + "\\gyrolean_hl2" ).c_str() );
+		size_t n = strHome.find( " -gleanstory" );
+		if ( n != std::string::npos )
+			strHome.erase( n, 12 );
+		GyroSettings::Write( strParent + "\\gyrolean_hl2\\gyrolean_home.txt", strDir + "\n" + strHome );
+		strDir = HalfLifeDir( strParent );
+		strNew = "\"" + strDir + "\\hl.exe\" -game " + HL1_MOD + " -novid";
+		SetEnvironmentVariableA( "GLEAN_OTHER_ENGINE", "1" );	// the tool clears what Steam told this game
+	}
 	char szPid[32];
 	sprintf_s( szPid, sizeof( szPid ), "%lu", GetCurrentProcessId() );
 	std::string strCmd = "\"" + strSwitch + "\" " + szPid + " \"" + pszPicture + "\" \"" + strDir + "\" " + strNew;
@@ -241,7 +286,9 @@ bool GyroLean_StartStory( const char *pszThisGameDir, const char *pszFolder, con
 	si.cb = sizeof( si );
 	std::vector< char > cmd( strCmd.begin(), strCmd.end() );
 	cmd.push_back( 0 );
-	if ( !CreateProcessA( strSwitch.c_str(), &cmd[0], NULL, NULL, FALSE, 0, NULL, strDir.c_str(), &si, &pi ) )
+	BOOL bStarted = CreateProcessA( strSwitch.c_str(), &cmd[0], NULL, NULL, FALSE, 0, NULL, strDir.c_str(), &si, &pi );
+	SetEnvironmentVariableA( "GLEAN_OTHER_ENGINE", NULL );
+	if ( !bStarted )
 		return false;
 	AllowSetForegroundWindow( pi.dwProcessId );
 	CloseHandle( pi.hThread );
@@ -253,8 +300,15 @@ bool GyroLean_StartStory( const char *pszThisGameDir, const char *pszFolder, con
 bool GyroLean_HasStory( const char *pszThisGameDir, const char *pszFolder )
 {
 	std::string strParent, strSelf;
-	return SplitGameDir( pszThisGameDir, strParent, strSelf )
-		&& GetFileAttributesA( ( strParent + "\\" + pszFolder + "\\gameinfo.txt" ).c_str() ) != INVALID_FILE_ATTRIBUTES;
+	if ( !SplitGameDir( pszThisGameDir, strParent, strSelf ) )
+		return false;
+	if ( !_stricmp( pszFolder, HL1_MOD ) )
+	{
+		std::string strDir = HalfLifeDir( strParent );
+		return GetFileAttributesA( ( strDir + "\\hl.exe" ).c_str() ) != INVALID_FILE_ATTRIBUTES
+			&& GetFileAttributesA( ( strDir + "\\" + HL1_MOD + "\\liblist.gam" ).c_str() ) != INVALID_FILE_ATTRIBUTES;
+	}
+	return GetFileAttributesA( ( strParent + "\\" + pszFolder + "\\gameinfo.txt" ).c_str() ) != INVALID_FILE_ATTRIBUTES;
 }
 
 #else
