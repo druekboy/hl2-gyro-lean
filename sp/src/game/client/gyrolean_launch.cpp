@@ -8,6 +8,7 @@
 
 #if defined( _WIN32 ) && !defined( _X360 )
 
+#undef fopen	// the project settings block it in favour of the engine's file system, which isn't used here
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
