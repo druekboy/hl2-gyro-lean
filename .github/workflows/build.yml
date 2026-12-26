@@ -57,6 +57,11 @@ jobs:
         devenv games.sln /upgrade
         msbuild -m -t:Rebuild -p:Configuration=Release;Platform=x86 games.sln
 
+    - name: Build the story switcher
+      working-directory: 'sp/src/utils/gyrolean_switch'
+      shell: cmd
+      run: cl /nologo /O2 /MT /EHsc gyrolean_switch.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib
+
     - name: Crash report helper (fingerprints and symbols)
       shell: bash
       run: |
@@ -106,6 +111,7 @@ jobs:
           fi
           cp -r sp/game/$m/. package/$m/
           cp sp/game/mod_${{ matrix.game }}/bin/client.dll sp/game/mod_${{ matrix.game }}/bin/server.dll package/$m/bin/
+          cp sp/src/utils/gyrolean_switch/gyrolean_switch.exe package/$m/bin/
           cp GYROLEAN_README.txt package/$m/
           cp LICENSE package/$m/SOURCE_SDK_LICENSE.txt
           cp thirdpartylegalnotices.txt package/$m/

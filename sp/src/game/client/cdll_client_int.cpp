@@ -967,6 +967,12 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	if (!g_pMatSystemSurface)
 		return false;
 
+	{
+		// Gyro Lean: one set of settings for every story (must be before config.cfg is read)
+		extern void GyroStories_SyncSettings();
+		GyroStories_SyncSettings();
+	}
+
 	if ( !CommandLine()->CheckParm( "-noscripting" ) && !CommandLine()->CheckParm( "-noscripting_client" ) )
 	{
 		scriptmanager = (IScriptManager *)appSystemFactory( VSCRIPT_INTERFACE_VERSION, NULL );
@@ -1175,9 +1181,13 @@ bool CHLClient::ReplayPostInit()
 //-----------------------------------------------------------------------------
 // Purpose: Called after client & server DLL are loaded and all systems initialized
 //-----------------------------------------------------------------------------
+void GyroStories_Create( vgui::VPANEL parent );
+
 void CHLClient::PostInit()
 {
 	IGameSystem::PostInitAllSystems();
+
+	GyroStories_Create( enginevgui->GetPanel( PANEL_GAMEUIDLL ) );	// Gyro Lean: story picker
 
 #ifdef SIXENSE
 	// allow sixnese input to perform post-init operations

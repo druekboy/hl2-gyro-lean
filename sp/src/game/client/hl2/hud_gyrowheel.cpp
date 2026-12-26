@@ -65,10 +65,10 @@ static ConCommand cmd_wheel2_up( "-glean_wheel2", Wheel2Up, "Gyro Lean: release 
 // gun (viewmodel) and the aim stay where the gyro points.
 //-----------------------------------------------------------------------------
 ConVar glean_neck( "glean_neck", "1", FCVAR_ARCHIVE, "Gyro Lean: right stick looks around like a neck (1 = on)." );
-ConVar glean_neck_reach_h( "glean_neck_reach_h", "0", FCVAR_ARCHIVE,
+ConVar glean_neck_reach_h( "glean_neck_reach_h", "90", FCVAR_ARCHIVE,
 	"Gyro Lean: neck reach left/right in degrees (0 = far enough to see straight behind you at the screen edge).", true, 0.0f, true, 170.0f );
-ConVar glean_neck_reach_v( "glean_neck_reach_v", "70", FCVAR_ARCHIVE, "Gyro Lean: neck reach up/down in degrees.", true, 10.0f, true, 89.0f );
-ConVar glean_neck_curve( "glean_neck_curve", "1.6", FCVAR_ARCHIVE, "Gyro Lean: stick curve (1 = linear, higher = finer near the centre).", true, 1.0f, true, 4.0f );
+ConVar glean_neck_reach_v( "glean_neck_reach_v", "20", FCVAR_ARCHIVE, "Gyro Lean: neck reach up/down in degrees.", true, 10.0f, true, 89.0f );
+ConVar glean_neck_curve( "glean_neck_curve", "2", FCVAR_ARCHIVE, "Gyro Lean: stick curve (1 = linear, higher = finer near the centre).", true, 1.0f, true, 4.0f );
 ConVar glean_neck_curve_points( "glean_neck_curve_points", "", FCVAR_ARCHIVE,
 	"Gyro Lean: custom neck curve. Evenly spaced outputs (0-1) from no tilt to full tilt, e.g. \"0 0.01 0.04 ... 1\". Empty = use glean_neck_curve." );
 ConVar glean_neck_speed( "glean_neck_speed", "520", FCVAR_ARCHIVE, "Gyro Lean: neck top speed (degrees per second).", true, 30.0f, true, 3000.0f );

@@ -222,8 +222,11 @@ void VGui_CreateGlobalPanels( void )
 #endif
 }
 
+void GyroStories_Destroy();
+
 void VGui_Shutdown()
 {
+	GyroStories_Destroy();
 	VGUI_DestroyClientDLLRootPanel();
 
 #ifndef _X360
