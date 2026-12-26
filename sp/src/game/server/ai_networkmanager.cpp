@@ -81,6 +81,15 @@ extern CUtlVector<MODTITLECOMMENT> *Mapbase_GetChapterMaps();
 extern CUtlVector<MODCHAPTER> *Mapbase_GetChapterList();
 #endif
 
+// Gyro Lean: Episode One / Two ship good node graphs. The checks below only know the
+// original game folders ("episodic", "ep2"), so recognise the maps by name instead;
+// otherwise every map would rebuild its graph on first load.
+static bool IsShippedEpisodeMap()
+{
+	const char *pszMap = STRING( gpGlobals->mapname );
+	return !Q_strnicmp( pszMap, "ep1_", 4 ) || !Q_strnicmp( pszMap, "ep2_", 4 );
+}
+
 
 //-----------------------------------------------------------------------------
 // CAI_NetworkManager
@@ -585,7 +594,7 @@ void CAI_NetworkManager::LoadNetworkGraph( void )
 		// hack for shipped ep1 and hl2 maps
 		// they were rebuilt a week after they were actually shipped so allow the slightly
 		// older node graphs to load for these maps
-		if ( !V_stricmp( szLoweredGameDir, "hl2" ) || !V_stricmp( szLoweredGameDir, "episodic" ) )
+		if ( !V_stricmp( szLoweredGameDir, "hl2" ) || !V_stricmp( szLoweredGameDir, "episodic" ) || IsShippedEpisodeMap() )
 		{
 			bOK = true;
 		}
@@ -1019,7 +1028,7 @@ bool CAI_NetworkManager::IsAIFileCurrent ( const char *szMapName )
 		Q_strncpy( szLoweredGameDir, pGameDir, sizeof( szLoweredGameDir ) );
 		Q_strlower( szLoweredGameDir );
 		
-		if ( !V_stricmp( szLoweredGameDir, "hl2" ) || !V_stricmp( szLoweredGameDir, "episodic" ) || !V_stricmp( szLoweredGameDir, "ep2" ) || !V_stricmp( szLoweredGameDir, "portal" ) || !V_stricmp( szLoweredGameDir, "lostcoast" )  || !V_stricmp( szLoweredGameDir, "hl1" ) )
+		if ( !V_stricmp( szLoweredGameDir, "hl2" ) || !V_stricmp( szLoweredGameDir, "episodic" ) || !V_stricmp( szLoweredGameDir, "ep2" ) || !V_stricmp( szLoweredGameDir, "portal" ) || !V_stricmp( szLoweredGameDir, "lostcoast" )  || !V_stricmp( szLoweredGameDir, "hl1" ) || IsShippedEpisodeMap() )
 		{
 			// we shipped good node graphs for our games
 			return true;

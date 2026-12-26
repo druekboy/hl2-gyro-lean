@@ -15,7 +15,12 @@ on:
 
 jobs:
   build_windows:
-    name: Windows (VS2022)
+    # hl2 = Half-Life 2; episodic = Episode One and Episode Two (one build runs both)
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [hl2, episodic]
+    name: Windows (VS2022) ${{ matrix.game }}
     runs-on: windows-latest
 
     steps:
@@ -29,10 +34,10 @@ jobs:
       shell: bash
       run: sed -i 's/^\($Conditional[ 	]\+VS2022[ 	]\+\).*/\1"1"/' newer_vs_toolsets.vpc
 
-    - name: Pick game (Half-Life 2)
+    - name: Pick game
       working-directory: 'sp/src'
       shell: bash
-      run: sed -i 's/\/hl2 \/episodic/\/hl2/' creategameprojects.bat
+      run: sed -i 's/\/hl2 \/episodic/\/${{ matrix.game }}/' creategameprojects.bat
 
     - name: Create project files
       working-directory: 'sp/src'
@@ -52,7 +57,7 @@ jobs:
     - name: Crash report helper (fingerprints and symbols)
       shell: bash
       run: |
-        cd sp/game/mod_hl2/bin
+        cd sp/game/mod_${{ matrix.game }}/bin
         ls -la
         python - <<'PY'
         import hashlib, struct, subprocess, os, glob
@@ -78,7 +83,7 @@ jobs:
                 if len(parts) != 2:
                     continue
                 mod, off = parts[0], int(parts[1], 16)
-                pdb = glob.glob('../../../src/game/%s/Release_mod_hl2/*.pdb' % mod) + glob.glob('%s.pdb' % mod)
+                pdb = glob.glob('../../../src/game/%s/Release_mod_${{ matrix.game }}/*.pdb' % mod) + glob.glob('%s.pdb' % mod)
                 args = [sym, '--obj=%s.dll' % mod, '--inlining', '--relative-address']
                 out = subprocess.run(args + [hex(off)], capture_output=True, text=True)
                 print('==', mod, hex(off), pdb[:1])
@@ -88,18 +93,25 @@ jobs:
     - name: Package the mod folder
       shell: bash
       run: |
-        mkdir -p package
-        cp -r sp/game/gyrolean_hl2 package/gyrolean_hl2
-        mkdir -p package/gyrolean_hl2/bin
-        cp sp/game/mod_hl2/bin/client.dll sp/game/mod_hl2/bin/server.dll package/gyrolean_hl2/bin/
-        cp GYROLEAN_README.txt package/gyrolean_hl2/
-        cp LICENSE package/gyrolean_hl2/SOURCE_SDK_LICENSE.txt
-        cp thirdpartylegalnotices.txt package/gyrolean_hl2/
+        if [ "${{ matrix.game }}" = "hl2" ]; then MODS="gyrolean_hl2"; else MODS="gyrolean_ep1 gyrolean_ep2"; fi
+        for m in $MODS; do
+          mkdir -p package/$m/bin package/$m/cfg
+          if [ "$m" != "gyrolean_hl2" ]; then
+            # the episodes share the controller setup and fixes with Half-Life 2
+            cp sp/game/gyrolean_hl2/cfg/{360controller,undo360controller,autoexec}.cfg sp/game/gyrolean_hl2/cfg/glean_prompts.txt package/$m/cfg/
+            cp -r sp/game/gyrolean_hl2/materials package/$m/
+          fi
+          cp -r sp/game/$m/. package/$m/
+          cp sp/game/mod_${{ matrix.game }}/bin/client.dll sp/game/mod_${{ matrix.game }}/bin/server.dll package/$m/bin/
+          cp GYROLEAN_README.txt package/$m/
+          cp LICENSE package/$m/SOURCE_SDK_LICENSE.txt
+          cp thirdpartylegalnotices.txt package/$m/
+        done
         ls -R package
 
     - name: Upload the mod
       uses: actions/upload-artifact@v7
       with:
-        name: GyroLean_HL2
+        name: GyroLean_${{ matrix.game }}
         path: package/
         if-no-files-found: error

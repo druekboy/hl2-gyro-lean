@@ -271,6 +271,12 @@ public:
 		g_pVGuiLocalize->AddFile( "resource/mapbase_%language%.txt" );
 		// Gyro Lean: Half-Life 2's own text (chapter titles, HUD names) from the HL2 install.
 		g_pVGuiLocalize->AddFile( "resource/hl2_%language%.txt" );
+#ifdef HL2_EPISODIC
+		// ...and the episodes' own text (whichever the game folder mounts).
+		g_pVGuiLocalize->AddFile( "resource/episodic_%language%.txt" );
+		if ( g_pFullFileSystem->FileExists( "resource/ep2_english.txt", "GAME" ) )
+			g_pVGuiLocalize->AddFile( "resource/ep2_%language%.txt" );
+#endif
 #ifdef CLIENT_DLL
 		PanelMetaClassMgr()->LoadMetaClassDefinitionFile( "scripts/vgui_screens_mapbase.txt" );
 #endif
