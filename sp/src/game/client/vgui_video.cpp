@@ -535,6 +535,10 @@ void CreateVideoPanel( const char *lpszFilename, const char *lpszExitCommand, in
 	if ( VideoPanel_Create( 0, 0, nScreenWidth, nScreenHeight, strFullpath, lpszExitCommand, parms ) == false )
 	{
 		Warning( "Unable to play video: %s\n", strFullpath );
+		// Gyro Lean: still run what comes after the video (Episode Two's first chapter
+		// starts its map this way), so a video that won't play can't stop New Game.
+		if ( lpszExitCommand && lpszExitCommand[0] )
+			engine->ClientCmd( lpszExitCommand );
 	}
 }
 
