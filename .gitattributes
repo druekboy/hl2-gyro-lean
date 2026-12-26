@@ -49,3 +49,6 @@ ccache binary
 
 gtest_output_test_golden_lin.txt binary
 mod_*_english.txt binary
+
+# UTF-16 text: never convert line endings (it corrupts the file)
+sp/game/gyrolean_*/resource/*.txt binary
