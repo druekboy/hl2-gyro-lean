@@ -11,6 +11,7 @@ name: Build Gyro Lean
 
 on:
   push:
+    paths-ignore: ["hl1/**", ".github/workflows/hl1.yml"]
   workflow_dispatch:
 
 permissions:

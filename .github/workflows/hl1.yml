@@ -1,0 +1,52 @@
+# Half-Life 1: Gyro Lean - Windows build (client.dll / hl.dll), packaged as a mod folder.
+name: Build Gyro Lean HL1
+on:
+  push:
+    branches: [main]
+    paths: ["hl1/**", ".github/workflows/hl1.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: compnerd/gha-setup-vsdevenv@v7
+      with:
+        arch: x86
+    - name: Get the Half-Life source and add the lean
+      shell: bash
+      run: |
+        git config --global core.autocrlf false
+        git clone -q https://github.com/SamVanheer/halflife-updated.git sdk
+        cd sdk
+        git checkout -q f3d9491976485e74cb2571ab5f9c046baa05f5c3
+        git apply --whitespace=nowarn ../hl1/halflife-updated.patch
+        cp -r ../hl1/src/. .
+        printf '@exit /b 0\r\n' > filecopy.bat
+    - name: Build
+      shell: cmd
+      run: |
+        cd sdk\projects\vs2019
+        msbuild -m hldll.vcxproj -p:Configuration=Release;Platform=Win32;PlatformToolset=v143;SolutionDir=%CD%\ || exit /b 1
+        msbuild -m hl_cdll.vcxproj -p:Configuration=Release;Platform=Win32;PlatformToolset=v143;SolutionDir=%CD%\ || exit /b 1
+    - name: Package
+      shell: bash
+      run: |
+        M=package/gyrolean_hl1
+        mkdir -p $M/dlls $M/cl_dlls
+        cp -r hl1/gyrolean_hl1/. $M/
+        cp sdk/projects/vs2019/Release/hldll/hl.dll $M/dlls/
+        cp sdk/projects/vs2019/Release/hl_cdll/client.dll $M/cl_dlls/
+        cp sdk/network/delta.lst $M/
+        cp sdk/LICENSE $M/HALF_LIFE_SDK_LICENSE.txt
+        ls -lR package
+        cd package
+        git init -q
+        git config user.name "Gyro Lean CI"
+        git config user.email "gyrolean@users.noreply.github.com"
+        echo "${{ github.sha }}" > SOURCE_COMMIT.txt
+        git add -A -f
+        git commit -q -m "Build of ${{ github.sha }}"
+        git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:build-hl1

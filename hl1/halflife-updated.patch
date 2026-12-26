@@ -1,0 +1,506 @@
+diff --git a/cl_dll/CMakeLists.txt b/cl_dll/CMakeLists.txt
+index 87735d4..f5fcbcc 100644
+--- a/cl_dll/CMakeLists.txt
++++ b/cl_dll/CMakeLists.txt
+@@ -78,6 +78,8 @@ target_sources(client PRIVATE
+ 	ev_common.cpp
+ 	ev_hldm.cpp
+ 	flashlight.cpp
++	gyrolean.cpp
++	gyrolean_xinput.cpp
+ 	GameStudioModelRenderer.cpp
+ 	geiger.cpp
+ 	health.cpp
+diff --git a/cl_dll/cl_util.h b/cl_dll/cl_util.h
+index 824c2d5..bdf182a 100644
+--- a/cl_dll/cl_util.h
++++ b/cl_dll/cl_util.h
+@@ -83,7 +83,8 @@ inline struct cvar_s* CVAR_CREATE(const char* cv, const char* val, const int fla
+ #define ServerCmd (*gEngfuncs.pfnServerCmd)
+ #define EngineClientCmd (*gEngfuncs.pfnClientCmd)
+ #define EngineFilteredClientCmd (*gEngfuncs.pfnFilteredClientCmd)
+-#define SetCrosshair (*gEngfuncs.pfnSetCrosshair)
++void GyroLean_SetCrosshair(int hspr, struct Rect rc, int r, int g, int b);
++#define SetCrosshair GyroLean_SetCrosshair	// Gyro Lean: the crosshair follows the aim while the neck is turned
+ #define AngleVectors (*gEngfuncs.pfnAngleVectors)
+ 
+ 
+diff --git a/cl_dll/ev_common.cpp b/cl_dll/ev_common.cpp
+index 09cf359..9ffacb4 100644
+--- a/cl_dll/ev_common.cpp
++++ b/cl_dll/ev_common.cpp
+@@ -14,6 +14,7 @@
+ ****/
+ // shared event functions
+ #include "hud.h"
++#include "gyrolean.h"
+ #include "cl_util.h"
+ #include "const.h"
+ #include "entity_state.h"
+@@ -115,6 +116,11 @@ void EV_GetGunPosition(event_args_t* args, float* pos, float* origin)
+ 		{
+ 			// Grab predicted result for local player
+ 			gEngfuncs.pEventAPI->EV_LocalPlayerViewheight(view_ofs);
++			Vector lean;
++			GyroLean_GetOffset(lean);	// Gyro Lean: shots leave from where you lean
++			view_ofs[0] = lean[0];
++			view_ofs[1] = lean[1];
++			view_ofs[2] += lean[2];
+ 		}
+ 		else if (args->ducking == 1)
+ 		{
+diff --git a/cl_dll/hud.cpp b/cl_dll/hud.cpp
+index c505009..7a113b9 100644
+--- a/cl_dll/hud.cpp
++++ b/cl_dll/hud.cpp
+@@ -19,6 +19,7 @@
+ //
+ 
+ #include "hud.h"
++#include "gyrolean.h"
+ #include "cl_util.h"
+ #include <string.h>
+ #include <stdio.h>
+@@ -283,6 +284,7 @@ int __MsgFunc_AllowSpec(const char* pszName, int iSize, void* pbuf)
+ // This is called every time the DLL is loaded
+ void CHud::Init()
+ {
++	GyroLean_Init();
+ 	HOOK_MESSAGE(Logo);
+ 	HOOK_MESSAGE(ResetHUD);
+ 	HOOK_MESSAGE(GameMode);
+diff --git a/cl_dll/hud_redraw.cpp b/cl_dll/hud_redraw.cpp
+index be8ac73..f91b8b5 100644
+--- a/cl_dll/hud_redraw.cpp
++++ b/cl_dll/hud_redraw.cpp
+@@ -16,6 +16,7 @@
+ // hud_redraw.cpp
+ //
+ #include "hud.h"
++#include "gyrolean.h"
+ #include "cl_util.h"
+ 
+ #include "vgui_TeamFortressViewport.h"
+@@ -159,6 +160,9 @@ bool CHud::Redraw(float flTime, bool intermission)
+ 		}
+ 	}
+ 
++	if (!intermission && (m_iHideHUDDisplay & HIDEHUD_ALL) == 0)
++		GyroLean_DrawCrosshair();
++
+ 	// are we in demo mode? do we need to draw the logo in the top corner?
+ 	if (0 != m_iLogo)
+ 	{
+diff --git a/cl_dll/input.cpp b/cl_dll/input.cpp
+index 3c16a84..c5759a7 100644
+--- a/cl_dll/input.cpp
++++ b/cl_dll/input.cpp
+@@ -5,6 +5,7 @@
+ // Quake is a trademark of Id Software, Inc., (c) 1996 Id Software, Inc. All
+ // rights reserved.
+ #include "hud.h"
++#include "gyrolean.h"
+ #include "cl_util.h"
+ #include "camera.h"
+ #include "kbutton.h"
+@@ -754,6 +755,7 @@ void DLLEXPORT CL_CreateMove(float frametime, struct usercmd_s* cmd, int active)
+ 	{
+ 		VectorCopy(oldangles, cmd->viewangles);
+ 	}
++	cmd->viewangles[ROLL] = GyroLean_CommandLean();	// Gyro Lean: tells the server how far you lean
+ }
+ 
+ /*
+diff --git a/cl_dll/inputw32.cpp b/cl_dll/inputw32.cpp
+index 927458f..c61d7e1 100644
+--- a/cl_dll/inputw32.cpp
++++ b/cl_dll/inputw32.cpp
+@@ -31,6 +31,7 @@
+ #include <SDL2/SDL_events.h>
+ #include <SDL2/SDL_mouse.h>
+ #include <SDL2/SDL_gamecontroller.h>
++#include "gyrolean.h"
+ 
+ void IN_ResetMouse();
+ 
+@@ -598,6 +599,15 @@ void IN_MouseMove(float frametime, usercmd_t* cmd)
+ 		// Apply custom mouse scaling/acceleration
+ 		IN_ScaleMouse(&mouse_x, &mouse_y);
+ 
++		// Gyro Lean: the camera rolls less than the controller does (counter-roll);
++		// turn the gyro's aim by the difference so it follows the screen.
++		if (const float roll = GyroLean_CounterRoll() * (3.14159265f / 180.0f); roll != 0.0f)
++		{
++			const float c = cos(roll), s = sin(roll), mx = mouse_x, my = mouse_y;
++			mouse_x = mx * c + my * s;
++			mouse_y = my * c - mx * s;
++		}
++
+ 		// add mouse X/Y movement to cmd
+ 		if ((in_strafe.state & 1) != 0 || (0 != lookstrafe->value && (in_mlook.state & 1) != 0))
+ 			cmd->sidemove += m_side->value * mouse_x;
+@@ -1043,7 +1053,7 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
+ 				// user wants forward control to be forward control
+ 				if (fabs(fAxisValue) > joy_forwardthreshold->value)
+ 				{
+-					cmd->forwardmove += (fAxisValue * joy_forwardsensitivity->value) * speed * cl_forwardspeed->value;
++					cmd->forwardmove += (GyroLean_StickCurve(fAxisValue) * joy_forwardsensitivity->value) * speed * cl_forwardspeed->value;
+ 				}
+ 			}
+ 			break;
+@@ -1051,11 +1061,13 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
+ 		case AxisSide:
+ 			if (fabs(fAxisValue) > joy_sidethreshold->value)
+ 			{
+-				cmd->sidemove += (fAxisValue * joy_sidesensitivity->value) * speed * cl_sidespeed->value;
++				cmd->sidemove += (GyroLean_StickCurve(fAxisValue) * joy_sidesensitivity->value) * speed * cl_sidespeed->value;
+ 			}
+ 			break;
+ 
+ 		case AxisTurn:
++			if (GyroNeck_Enabled())
++				break;	// Gyro Lean: the right stick is the neck
+ 			if ((in_strafe.state & 1) != 0 || (0 != lookstrafe->value && (in_jlook.state & 1) != 0))
+ 			{
+ 				// user wants turn control to become side control
+@@ -1082,6 +1094,8 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
+ 			break;
+ 
+ 		case AxisLook:
++			if (GyroNeck_Enabled())
++				break;
+ 			if ((in_jlook.state & 1) != 0)
+ 			{
+ 				if (fabs(fAxisValue) > joy_pitchthreshold->value)
+diff --git a/cl_dll/view.cpp b/cl_dll/view.cpp
+index 6194a45..96e80c9 100644
+--- a/cl_dll/view.cpp
++++ b/cl_dll/view.cpp
+@@ -1,6 +1,7 @@
+ // view/refresh setup functions
+ 
+ #include "hud.h"
++#include "gyrolean.h"
+ #include "cl_util.h"
+ #include "cvardef.h"
+ #include "usercmd.h"
+@@ -499,6 +500,10 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+ 
+ 	V_DriftPitch(pparams);
+ 
++	GyroLean_Frame(pparams);
++	Vector lean;
++	GyroLean_GetOffset(lean);
++
+ 	if (0 != gEngfuncs.IsSpectateOnly())
+ 	{
+ 		ent = gEngfuncs.GetEntityByIndex(g_iUser2);
+@@ -520,6 +525,7 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+ 	VectorCopy(pparams->simorg, pparams->vieworg);
+ 	pparams->vieworg[2] += (bob);
+ 	VectorAdd(pparams->vieworg, pparams->viewheight, pparams->vieworg);
++	VectorAdd(pparams->vieworg, lean, pparams->vieworg);
+ 
+ 	VectorCopy(pparams->cl_viewangles, pparams->viewangles);
+ 
+@@ -643,6 +649,7 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+ 	VectorCopy(pparams->simorg, view->origin);
+ 	view->origin[2] += (waterOffset);
+ 	VectorAdd(view->origin, pparams->viewheight, view->origin);
++	VectorAdd(view->origin, lean, view->origin);
+ 
+ 	// Let the viewmodel shake at about 10% of the amplitude
+ 	gEngfuncs.V_ApplyShake(view->origin, view->angles, 0.9);
+@@ -686,6 +693,17 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+ 		view->origin[2] += 0.5;
+ 	}
+ 
++	// Gyro Lean: tilt the camera and the gun, and turn the head with the neck. The gun
++	// keeps pointing at your aim.
++	pparams->viewangles[ROLL] += GyroLean_CameraRoll();
++	view->angles[ROLL] += GyroLean_GunRoll();
++	{
++		float pitch, yaw;
++		GyroNeck_Get(pitch, yaw);
++		pparams->viewangles[YAW] += yaw;
++		pparams->viewangles[PITCH] = V_max(-89.0f, V_min(89.0f, pparams->viewangles[PITCH] + pitch));
++	}
++
+ 	// Add in the punchangle, if any
+ 	VectorAdd(pparams->viewangles, pparams->punchangle, pparams->viewangles);
+ 
+diff --git a/dlls/CMakeLists.txt b/dlls/CMakeLists.txt
+index 2f7c559..51a5e53 100644
+--- a/dlls/CMakeLists.txt
++++ b/dlls/CMakeLists.txt
+@@ -26,6 +26,7 @@ target_sources(hl PRIVATE
+ 	bloater.cpp
+ 	bmodels.cpp
+ 	bullsquid.cpp
++	gyrolean.cpp
+ 	buttons.cpp
+ 	cbase.cpp
+ 	client.cpp
+diff --git a/dlls/cbase.cpp b/dlls/cbase.cpp
+index 7ab0555..56dfb26 100644
+--- a/dlls/cbase.cpp
++++ b/dlls/cbase.cpp
+@@ -15,6 +15,7 @@
+ #include "extdll.h"
+ #include "util.h"
+ #include "cbase.h"
++#include "gyrolean.h"
+ #include "monsters.h"
+ #include "saverestore.h"
+ #include "client.h"
+@@ -808,6 +809,7 @@ CBaseEntity* CBaseEntity::Create(const char* szName, const Vector& vecOrigin, co
+ 	}
+ 	pEntity = Instance(pent);
+ 	pEntity->pev->owner = pentOwner;
++	GyroLean_OwnShot(pEntity->pev);
+ 	pEntity->pev->origin = vecOrigin;
+ 	pEntity->pev->angles = vecAngles;
+ 	DispatchSpawn(pEntity->edict());
+diff --git a/dlls/client.cpp b/dlls/client.cpp
+index 50bdb70..072c1d7 100644
+--- a/dlls/client.cpp
++++ b/dlls/client.cpp
+@@ -34,6 +34,7 @@
+ #include "com_model.h"
+ #include "saverestore.h"
+ #include "player.h"
++#include "gyrolean.h"
+ #include "spectator.h"
+ #include "client.h"
+ #include "soundent.h"
+@@ -1937,6 +1938,7 @@ void CmdStart(const edict_t* player, const struct usercmd_s* cmd, unsigned int r
+ 	}
+ 
+ 	pl->random_seed = random_seed;
++	GyroLean_Command(pl, cmd->viewangles[2]);
+ }
+ 
+ /*
+diff --git a/dlls/combat.cpp b/dlls/combat.cpp
+index 6880f5f..aa3dc8a 100644
+--- a/dlls/combat.cpp
++++ b/dlls/combat.cpp
+@@ -23,6 +23,7 @@
+ #include "extdll.h"
+ #include "util.h"
+ #include "cbase.h"
++#include "gyrolean.h"
+ #include "monsters.h"
+ #include "soundent.h"
+ #include "decals.h"
+@@ -1053,7 +1054,7 @@ void RadiusDamage(Vector vecSrc, entvars_t* pevInflictor, entvars_t* pevAttacker
+ 	// iterate on all entities in the vicinity.
+ 	while ((pEntity = UTIL_FindEntityInSphere(pEntity, vecSrc, flRadius)) != NULL)
+ 	{
+-		if (pEntity->pev->takedamage != DAMAGE_NO)
++		if (pEntity->pev->takedamage != DAMAGE_NO && !GyroLean_IsBody(pEntity))
+ 		{
+ 			// UNDONE: this should check a damage mask, not an ignore
+ 			if (iClassIgnore != CLASS_NONE && pEntity->Classify() == iClassIgnore)
+@@ -1071,7 +1072,7 @@ void RadiusDamage(Vector vecSrc, entvars_t* pevInflictor, entvars_t* pevAttacker
+ 
+ 			UTIL_TraceLine(vecSrc, vecSpot, dont_ignore_monsters, ENT(pevInflictor), &tr);
+ 
+-			if (tr.flFraction == 1.0 || tr.pHit == pEntity->edict())
++			if (tr.flFraction == 1.0 || tr.pHit == pEntity->edict() || (tr.pHit && GyroLean_RealTarget(CBaseEntity::Instance(tr.pHit)) == pEntity))
+ 			{ // the explosion can 'see' this entity, so hurt them!
+ 				if (0 != tr.fStartSolid)
+ 				{
+@@ -1143,7 +1144,7 @@ CBaseEntity* CBaseMonster::CheckTraceHullAttack(float flDist, int iDamage, int i
+ 
+ 	if (tr.pHit)
+ 	{
+-		CBaseEntity* pEntity = CBaseEntity::Instance(tr.pHit);
++		CBaseEntity* pEntity = GyroLean_RealTarget(CBaseEntity::Instance(tr.pHit));
+ 
+ 		if (iDamage > 0)
+ 		{
+diff --git a/dlls/crossbow.cpp b/dlls/crossbow.cpp
+index 8e90a37..0298648 100644
+--- a/dlls/crossbow.cpp
++++ b/dlls/crossbow.cpp
+@@ -16,6 +16,7 @@
+ #include "extdll.h"
+ #include "util.h"
+ #include "cbase.h"
++#include "gyrolean.h"
+ #include "monsters.h"
+ #include "weapons.h"
+ #include "player.h"
+@@ -389,6 +390,7 @@ void CCrossbow::FireBolt()
+ 	pBolt->pev->origin = vecSrc;
+ 	pBolt->pev->angles = anglesAim;
+ 	pBolt->pev->owner = m_pPlayer->edict();
++		GyroLean_OwnShot(pBolt->pev);
+ 
+ 	if (m_pPlayer->pev->waterlevel == 3)
+ 	{
+diff --git a/dlls/gargantua.cpp b/dlls/gargantua.cpp
+index 334a595..2c577f0 100644
+--- a/dlls/gargantua.cpp
++++ b/dlls/gargantua.cpp
+@@ -19,6 +19,7 @@
+ #include "extdll.h"
+ #include "util.h"
+ #include "cbase.h"
++#include "gyrolean.h"
+ #include "monsters.h"
+ #include "schedule.h"
+ #include "customentity.h"
+@@ -637,7 +638,7 @@ void CGargantua::FlameDamage(Vector vecStart, Vector vecEnd, entvars_t* pevInfli
+ 	// iterate on all entities in the vicinity.
+ 	while ((pEntity = UTIL_FindEntityInSphere(pEntity, vecMid, searchRadius)) != NULL)
+ 	{
+-		if (pEntity->pev->takedamage != DAMAGE_NO)
++		if (pEntity->pev->takedamage != DAMAGE_NO && !GyroLean_IsBody(pEntity))
+ 		{
+ 			// UNDONE: this should check a damage mask, not an ignore
+ 			if (iClassIgnore != CLASS_NONE && pEntity->Classify() == iClassIgnore)
+diff --git a/dlls/ggrenade.cpp b/dlls/ggrenade.cpp
+index b9958f6..a64ce62 100644
+--- a/dlls/ggrenade.cpp
++++ b/dlls/ggrenade.cpp
+@@ -21,6 +21,7 @@
+ #include "extdll.h"
+ #include "util.h"
+ #include "cbase.h"
++#include "gyrolean.h"
+ #include "monsters.h"
+ #include "weapons.h"
+ #include "soundent.h"
+@@ -384,6 +385,7 @@ CGrenade* CGrenade::ShootContact(entvars_t* pevOwner, Vector vecStart, Vector ve
+ 	pGrenade->pev->velocity = vecVelocity;
+ 	pGrenade->pev->angles = UTIL_VecToAngles(pGrenade->pev->velocity);
+ 	pGrenade->pev->owner = ENT(pevOwner);
++	GyroLean_OwnShot(pGrenade->pev);
+ 
+ 	// make monsters afaid of it while in the air
+ 	pGrenade->SetThink(&CGrenade::DangerSoundThink);
+@@ -409,6 +411,7 @@ CGrenade* CGrenade::ShootTimed(entvars_t* pevOwner, Vector vecStart, Vector vecV
+ 	pGrenade->pev->velocity = vecVelocity;
+ 	pGrenade->pev->angles = UTIL_VecToAngles(pGrenade->pev->velocity);
+ 	pGrenade->pev->owner = ENT(pevOwner);
++	GyroLean_OwnShot(pGrenade->pev);
+ 
+ 	pGrenade->SetTouch(&CGrenade::BounceTouch); // Bounce if touched
+ 
+@@ -459,6 +462,7 @@ CGrenade* CGrenade::ShootSatchelCharge(entvars_t* pevOwner, Vector vecStart, Vec
+ 	pGrenade->pev->velocity = vecVelocity;
+ 	pGrenade->pev->angles = g_vecZero;
+ 	pGrenade->pev->owner = ENT(pevOwner);
++	GyroLean_OwnShot(pGrenade->pev);
+ 
+ 	// Detonate in "time" seconds
+ 	pGrenade->SetThink(&CGrenade::SUB_DoNothing);
+diff --git a/dlls/houndeye.cpp b/dlls/houndeye.cpp
+index 21a2437..ed4a474 100644
+--- a/dlls/houndeye.cpp
++++ b/dlls/houndeye.cpp
+@@ -19,6 +19,7 @@
+ #include "extdll.h"
+ #include "util.h"
+ #include "cbase.h"
++#include "gyrolean.h"
+ #include "monsters.h"
+ #include "schedule.h"
+ #include "animation.h"
+@@ -621,7 +622,7 @@ void CHoundeye::SonicAttack()
+ 	// iterate on all entities in the vicinity.
+ 	while ((pEntity = UTIL_FindEntityInSphere(pEntity, pev->origin, HOUNDEYE_MAX_ATTACK_RADIUS)) != NULL)
+ 	{
+-		if (pEntity->pev->takedamage != DAMAGE_NO)
++		if (pEntity->pev->takedamage != DAMAGE_NO && !GyroLean_IsBody(pEntity))
+ 		{
+ 			if (!FClassnameIs(pEntity->pev, "monster_houndeye"))
+ 			{ // houndeyes don't hurt other houndeyes with their attack
+diff --git a/dlls/player.cpp b/dlls/player.cpp
+index 9efa12d..cc07666 100644
+--- a/dlls/player.cpp
++++ b/dlls/player.cpp
+@@ -28,6 +28,8 @@
+ 
+ #include "cbase.h"
+ #include "player.h"
++#include "gyrolean.h"
++#include "gyrolean_offset.h"
+ #include "trains.h"
+ #include "nodes.h"
+ #include "weapons.h"
+@@ -293,6 +295,7 @@ Vector CBasePlayer::GetGunPosition()
+ 	Vector origin;
+ 
+ 	origin = pev->origin + pev->view_ofs;
++	origin.z -= GLEAN_DIP * (Vector(pev->view_ofs.x, pev->view_ofs.y, 0).Length() / GLEAN_PEEK);	// Gyro Lean: the eyes drop a little
+ 
+ 	return origin;
+ }
+@@ -302,6 +305,10 @@ Vector CBasePlayer::GetGunPosition()
+ //=========================================================
+ void CBasePlayer::TraceAttack(entvars_t* pevAttacker, float flDamage, Vector vecDir, TraceResult* ptr, int bitsDamageType)
+ {
++	// Gyro Lean: the shot can miss because of how you lean (blasts always count)
++	if ((bitsDamageType & DMG_BLAST) == 0 && !GyroLean_ShotHits(this, ptr->vecEndPos, vecDir))
++		return;
++
+ 	if (0 != pev->takedamage)
+ 	{
+ 		m_LastHitGroup = ptr->iHitgroup;
+@@ -2626,6 +2633,8 @@ void CBasePlayer::PostThink()
+ 	if (g_fGameOver)
+ 		goto pt_end; // intermission or finale
+ 
++	GyroLean_Update(this);	// Gyro Lean: after moving, before shooting
++
+ 	if (!IsAlive())
+ 		goto pt_end;
+ 
+diff --git a/dlls/rpg.cpp b/dlls/rpg.cpp
+index 28b9830..cf576bf 100644
+--- a/dlls/rpg.cpp
++++ b/dlls/rpg.cpp
+@@ -16,6 +16,7 @@
+ #include "extdll.h"
+ #include "util.h"
+ #include "cbase.h"
++#include "gyrolean.h"
+ #include "monsters.h"
+ #include "weapons.h"
+ #include "player.h"
+@@ -106,6 +107,7 @@ CRpgRocket* CRpgRocket::CreateRpgRocket(Vector vecOrigin, Vector vecAngles, CBas
+ 	pRocket->m_hLauncher = pLauncher; // remember what RPG fired me.
+ 	pLauncher->m_cActiveRockets++;	  // register this missile as active for the launcher
+ 	pRocket->pev->owner = pOwner->edict();
++	GyroLean_OwnShot(pRocket->pev);
+ 
+ 	return pRocket;
+ }
+diff --git a/projects/vs2019/hl_cdll.vcxproj b/projects/vs2019/hl_cdll.vcxproj
+index 7d7d2c0..0154f88 100644
+--- a/projects/vs2019/hl_cdll.vcxproj
++++ b/projects/vs2019/hl_cdll.vcxproj
+@@ -144,6 +144,8 @@ cmd /c ""$(ProjectDir)..\..\filecopy.bat" "$(SolutionDir)../../network" "" "delt
+     <ClCompile Include="..\..\cl_dll\hud_update.cpp" />
+     <ClCompile Include="..\..\cl_dll\input.cpp" />
+     <ClCompile Include="..\..\cl_dll\inputw32.cpp" />
++    <ClCompile Include="..\..\cl_dll\gyrolean.cpp" />
++    <ClCompile Include="..\..\cl_dll\gyrolean_xinput.cpp" />
+     <ClCompile Include="..\..\cl_dll\interpolation.cpp" />
+     <ClCompile Include="..\..\cl_dll\in_camera.cpp" />
+     <ClCompile Include="..\..\cl_dll\menu.cpp" />
+diff --git a/projects/vs2019/hldll.vcxproj b/projects/vs2019/hldll.vcxproj
+index e984bf9..20ccc8e 100644
+--- a/projects/vs2019/hldll.vcxproj
++++ b/projects/vs2019/hldll.vcxproj
+@@ -160,6 +160,7 @@ cmd /c ""$(ProjectDir)..\..\filecopy.bat" "$(SolutionDir)../../network" "" "delt
+     <ClCompile Include="..\..\dlls\h_battery.cpp" />
+     <ClCompile Include="..\..\dlls\h_cine.cpp" />
+     <ClCompile Include="..\..\dlls\h_cycler.cpp" />
++    <ClCompile Include="..\..\dlls\gyrolean.cpp" />
+     <ClCompile Include="..\..\dlls\h_export.cpp" />
+     <ClCompile Include="..\..\dlls\ichthyosaur.cpp" />
+     <ClCompile Include="..\..\dlls\islave.cpp" />

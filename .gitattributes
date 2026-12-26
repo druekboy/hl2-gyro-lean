@@ -52,3 +52,7 @@ mod_*_english.txt binary
 
 # UTF-16 text: never convert line endings (it corrupts the file)
 sp/game/gyrolean_*/resource/*.txt binary
+
+# Patch for a source tree with Windows line endings: keep it byte for byte
+hl1/*.patch binary
+hl1/src/** binary
