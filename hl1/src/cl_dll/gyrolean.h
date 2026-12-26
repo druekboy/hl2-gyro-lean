@@ -15,4 +15,10 @@ float GyroLean_StickCurve(float x);							// left stick
 void GyroLean_SetCrosshair(int hspr, struct Rect rc, int r, int g, int b);
 void GyroLean_DrawCrosshair();
 
-bool GyroLean_ReadPad(float* lt, float* rt, float* rx, float* ry);	// 0-1, sticks -1 to 1, + = up
+struct GyroPad
+{
+	float lt, rt;			// 0 to 1
+	float lx, ly, rx, ry;	// -1 to 1, + = right / up
+	unsigned int buttons;	// one bit each, in the order the game numbers them (SDL's)
+};
+bool GyroLean_ReadPad(GyroPad& pad);

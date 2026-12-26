@@ -4,6 +4,7 @@
 // on its own. Built apart from the game's headers, which clash with windows.h.
 //
 //============================================================================//
+#include "gyrolean.h"
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -20,7 +21,7 @@ struct PadState
 typedef DWORD(WINAPI* GetStateFn)(DWORD, PadState*);
 }
 
-bool GyroLean_ReadPad(float* lt, float* rt, float* rx, float* ry)
+bool GyroLean_ReadPad(GyroPad& pad)
 {
 	static GetStateFn s_getState = NULL;
 	static bool s_tried = false;
@@ -55,24 +56,32 @@ bool GyroLean_ReadPad(float* lt, float* rt, float* rx, float* ry)
 	}
 	if (!ok)
 		return false;
-	*lt = st.lt / 255.0f;
-	*rt = st.rt / 255.0f;
-	*rx = st.rx / 32767.0f;
-	*ry = st.ry / 32767.0f;
+	pad.lt = st.lt / 255.0f;
+	pad.rt = st.rt / 255.0f;
+	pad.lx = st.lx / 32767.0f;
+	pad.ly = st.ly / 32767.0f;
+	pad.rx = st.rx / 32767.0f;
+	pad.ry = st.ry / 32767.0f;
+	// A B X Y, back, guide, start, stick clicks, shoulders, D-pad up down left right
+	static const WORD order[] = {0x1000, 0x2000, 0x4000, 0x8000, 0x20, 0x400, 0x10, 0x40, 0x80, 0x100, 0x200, 1, 2, 4, 8};
+	pad.buttons = 0;
+	for (int i = 0; i < 15; i++)
+		pad.buttons |= (st.buttons & order[i]) != 0 ? 1u << i : 0u;
 	return true;
 }
 
 #else
 #include <cstdio>
 #include <cstdlib>
-// Test builds only: "lt rt rx ry" from a file.
-bool GyroLean_ReadPad(float* lt, float* rt, float* rx, float* ry)
+// Test builds only: "lt rt rx ry [lx ly buttons]" from a file.
+bool GyroLean_ReadPad(GyroPad& pad)
 {
 	static const char* path = getenv("GLEAN_TESTPAD");
 	FILE* fp = path ? fopen(path, "r") : NULL;
 	if (!fp)
 		return false;
-	const bool ok = fscanf(fp, "%f %f %f %f", lt, rt, rx, ry) == 4;
+	pad = GyroPad();
+	const bool ok = fscanf(fp, "%f %f %f %f %f %f %u", &pad.lt, &pad.rt, &pad.rx, &pad.ry, &pad.lx, &pad.ly, &pad.buttons) >= 4;
 	fclose(fp);
 	return ok;
 }

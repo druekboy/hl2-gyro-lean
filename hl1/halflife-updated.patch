@@ -112,7 +112,7 @@ index 3c16a84..c5759a7 100644
  
  /*
 diff --git a/cl_dll/inputw32.cpp b/cl_dll/inputw32.cpp
-index 927458f..c61d7e1 100644
+index 927458f..ad64ada 100644
 --- a/cl_dll/inputw32.cpp
 +++ b/cl_dll/inputw32.cpp
 @@ -31,6 +31,7 @@
@@ -139,7 +139,65 @@ index 927458f..c61d7e1 100644
  		// add mouse X/Y movement to cmd
  		if ((in_strafe.state & 1) != 0 || (0 != lookstrafe->value && (in_mlook.state & 1) != 0))
  			cmd->sidemove += m_side->value * mouse_x;
-@@ -1043,7 +1053,7 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
+@@ -772,8 +782,18 @@ void IN_StartupJoystick()
+ }
+ 
+ 
++// Gyro Lean: the controller straight from Windows. SDL can miss it (Steam may hide it from
++// a mod while the standard game gets it), so SDL is only used for pads that aren't Xbox-type.
++static GyroPad s_pad;
++static bool s_havePad = false;
++
+ int RawValuePointer(int axis)
+ {
++	if (s_havePad)
++	{
++		const float v = axis == JOY_AXIS_Y ? -s_pad.ly : axis == JOY_AXIS_Z ? s_pad.rx : axis == JOY_AXIS_R ? -s_pad.ry : axis == JOY_AXIS_X ? s_pad.lx : 0.0f;
++		return (int)(v * 32767.0f);
++	}
+ 	switch (axis)
+ 	{
+ 	default:
+@@ -859,7 +879,8 @@ void IN_Commands()
+ {
+ 	int i, key_index;
+ 
+-	if (!joy_avail)
++	s_havePad = 0 != in_joystick->value && GyroLean_ReadPad(s_pad);
++	if (!s_havePad && !joy_avail && 0 == joy_oldbuttonstate)
+ 	{
+ 		return;
+ 	}
+@@ -869,7 +890,9 @@ void IN_Commands()
+ 	// loop through the joystick buttons
+ 	// key a joystick event or auxillary event for higher number buttons for each state change
+ 	buttonstate = 0;
+-	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
++	if (s_havePad)
++		buttonstate = s_pad.buttons;
++	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX && !s_havePad && joy_avail; i++)
+ 	{
+ 		if (0 != SDL_GameControllerGetButton(s_pJoystick, (SDL_GameControllerButton)i))
+ 		{
+@@ -882,7 +905,7 @@ void IN_Commands()
+ 		pdwRawValue[i] = RawValuePointer(i);
+ 	}
+ 
+-	for (i = 0; i < (int)joy_numbuttons; i++)
++	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
+ 	{
+ 		if ((buttonstate & (1 << i)) != 0 && (joy_oldbuttonstate & (1 << i)) == 0)
+ 		{
+@@ -963,7 +986,7 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
+ 	IN_StartupJoystick();
+ 
+ 	// verify joystick is available and that the user wants to use it
+-	if (!joy_avail || 0 == in_joystick->value)
++	if ((!joy_avail && !s_havePad) || 0 == in_joystick->value)
+ 	{
+ 		return;
+ 	}
+@@ -1043,7 +1066,7 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
  				// user wants forward control to be forward control
  				if (fabs(fAxisValue) > joy_forwardthreshold->value)
  				{
@@ -148,7 +206,7 @@ index 927458f..c61d7e1 100644
  				}
  			}
  			break;
-@@ -1051,11 +1061,13 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
+@@ -1051,11 +1074,13 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
  		case AxisSide:
  			if (fabs(fAxisValue) > joy_sidethreshold->value)
  			{
@@ -163,7 +221,7 @@ index 927458f..c61d7e1 100644
  			if ((in_strafe.state & 1) != 0 || (0 != lookstrafe->value && (in_jlook.state & 1) != 0))
  			{
  				// user wants turn control to become side control
-@@ -1082,6 +1094,8 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
+@@ -1082,6 +1107,8 @@ void IN_JoyMove(float frametime, usercmd_t* cmd)
  			break;
  
  		case AxisLook:

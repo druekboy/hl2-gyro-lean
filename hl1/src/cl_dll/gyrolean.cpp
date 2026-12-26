@@ -277,16 +277,16 @@ void GyroLean_Frame(ref_params_s* pparams)
 		return;
 
 	const bool can = g_iAlive && pparams->health > 0 && 0 == CL_IsThirdPerson() && pparams->viewentity <= pparams->maxclients;
-	float lt = 0, rt = 0, rx = 0, ry = 0;
-	const bool pad = GyroLean_ReadPad(&lt, &rt, &rx, &ry);
+	GyroPad in = {};
+	const bool pad = GyroLean_ReadPad(in);
 
 	float target = 0.0f;
 	if (can && pad && 0 != glean_enabled->value)
-		target = Between((rt - lt) * glean_fullscale->value, -GLEAN_MAX, GLEAN_MAX);
+		target = Between((in.rt - in.lt) * glean_fullscale->value, -GLEAN_MAX, GLEAN_MAX);
 	UpdateLean(dt, target);
 
 	if (can && pad && GyroNeck_Enabled())
-		UpdateNeck(dt, rx, ry);
+		UpdateNeck(dt, in.rx, in.ry);
 	else
 		ResetNeck();
 
