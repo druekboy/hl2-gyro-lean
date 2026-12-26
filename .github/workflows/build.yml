@@ -13,6 +13,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build_windows:
     # hl2 = Half-Life 2; episodic = Episode One and Episode Two (one build runs both)
@@ -115,3 +118,17 @@ jobs:
         name: GyroLean_${{ matrix.game }}
         path: package/
         if-no-files-found: error
+
+    - name: Publish to the "build-${{ matrix.game }}" branch
+      if: github.ref == 'refs/heads/main'
+      shell: bash
+      run: |
+        cd package
+        git init -q
+        git config core.autocrlf false
+        git config user.name "Gyro Lean CI"
+        git config user.email "gyrolean@users.noreply.github.com"
+        echo "${{ github.sha }}" > SOURCE_COMMIT.txt
+        git add -A -f
+        git commit -q -m "Build of ${{ github.sha }}"
+        git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:build-${{ matrix.game }}
