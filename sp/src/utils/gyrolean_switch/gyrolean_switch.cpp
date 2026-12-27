@@ -248,10 +248,6 @@ int WINAPI WinMain( HINSTANCE hInst, HINSTANCE, LPSTR, int )
 		}
 		if ( pszEnv )
 			FreeEnvironmentStringsW( pszEnv );
-		// Steam puts its overlay in Half-Life even when it's switched off for that game,
-		// because we start it and not Steam. This tells the overlay to draw nothing.
-		if ( wcsstr( GetCommandLineW(), L"\\hl.exe" ) )
-			SetEnvironmentVariableW( L"SteamNoOverlayUIDrawing", L"1" );
 	}
 	STARTUPINFOW si;
 	PROCESS_INFORMATION pi;
