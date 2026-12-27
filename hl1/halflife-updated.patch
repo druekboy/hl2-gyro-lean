@@ -264,18 +264,30 @@ index 927458f..ad64ada 100644
  			{
  				if (fabs(fAxisValue) > joy_pitchthreshold->value)
 diff --git a/cl_dll/view.cpp b/cl_dll/view.cpp
-index 6194a45..96e80c9 100644
+index 6194a45..c4710a2 100644
 --- a/cl_dll/view.cpp
 +++ b/cl_dll/view.cpp
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
  // view/refresh setup functions
  
  #include "hud.h"
 +#include "gyrolean.h"
++#include "gyrolean_steps.h"
  #include "cl_util.h"
  #include "cvardef.h"
  #include "usercmd.h"
-@@ -499,6 +500,10 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+@@ -179,7 +181,9 @@ float V_CalcBob(struct ref_params_s* pparams)
+ 
+ 	//TODO: bobtime will eventually become a value so large that it will no longer behave properly.
+ 	//Consider resetting the variable if a level change is detected (pparams->time < lasttime might do the trick).
+-	bobtime += pparams->frametime;
++	VectorCopy(pparams->simvel, vel);
++	vel[2] = 0;
++	bobtime += pparams->frametime * GyroLean_StepPace(vel.Length(), pparams->movevars->maxspeed, pparams->viewheight[2] < 20);
+ 	cycle = bobtime - (int)(bobtime / cl_bobcycle->value) * cl_bobcycle->value;
+ 	cycle /= cl_bobcycle->value;
+ 
+@@ -499,6 +503,10 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
  
  	V_DriftPitch(pparams);
  
@@ -286,7 +298,7 @@ index 6194a45..96e80c9 100644
  	if (0 != gEngfuncs.IsSpectateOnly())
  	{
  		ent = gEngfuncs.GetEntityByIndex(g_iUser2);
-@@ -520,6 +525,7 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+@@ -520,6 +528,7 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
  	VectorCopy(pparams->simorg, pparams->vieworg);
  	pparams->vieworg[2] += (bob);
  	VectorAdd(pparams->vieworg, pparams->viewheight, pparams->vieworg);
@@ -294,7 +306,7 @@ index 6194a45..96e80c9 100644
  
  	VectorCopy(pparams->cl_viewangles, pparams->viewangles);
  
-@@ -643,6 +649,7 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+@@ -643,6 +652,7 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
  	VectorCopy(pparams->simorg, view->origin);
  	view->origin[2] += (waterOffset);
  	VectorAdd(view->origin, pparams->viewheight, view->origin);
@@ -302,7 +314,7 @@ index 6194a45..96e80c9 100644
  
  	// Let the viewmodel shake at about 10% of the amplitude
  	gEngfuncs.V_ApplyShake(view->origin, view->angles, 0.9);
-@@ -686,6 +693,17 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
+@@ -686,6 +696,17 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
  		view->origin[2] += 0.5;
  	}
  
@@ -570,6 +582,69 @@ index 28b9830..cf576bf 100644
  
  	return pRocket;
  }
+diff --git a/pm_shared/pm_shared.cpp b/pm_shared/pm_shared.cpp
+index ecdc88d..e68350d 100644
+--- a/pm_shared/pm_shared.cpp
++++ b/pm_shared/pm_shared.cpp
+@@ -20,6 +20,7 @@
+ #include "cdll_dll.h"
+ #include "const.h"
+ #include "usercmd.h"
++#include "gyrolean_steps.h"
+ #include "pm_defs.h"
+ #include "pm_shared.h"
+ #include "pm_materials.h"
+@@ -567,6 +568,14 @@ void PM_CatagorizeTextureType()
+ 	pmove->chtexturetype = PM_FindTextureType(pmove->sztexturename);
+ }
+ 
++// Gyro Lean: time between steps at the current speed (running = how the game has it).
++static int PM_StepTime(int running)
++{
++	Vector vel = pmove->velocity;
++	vel[2] = 0;
++	return (int)(running / GyroLean_StepPace(Length(vel), pmove->maxspeed, (pmove->flags & FL_DUCKING) != 0));
++}
++
+ void PM_UpdateStepSound()
+ {
+ 	float fvol;
+@@ -580,6 +589,14 @@ void PM_UpdateStepSound()
+ 	float flduck;
+ 	int step;
+ 
++	// Speeding up: don't wait out the long gap a slow step left behind.
++	if (pmove->movetype != MOVETYPE_FLY && pmove->flTimeStepSound > 0)
++	{
++		const int longest = PM_StepTime(pmove->waterlevel > 0 ? 600 : (pmove->flags & FL_DUCKING) != 0 ? 400 : 300);
++		if (pmove->flTimeStepSound > longest)
++			pmove->flTimeStepSound = longest;
++	}
++
+ 	if (pmove->flTimeStepSound > 0)
+ 		return;
+ 
+@@ -636,7 +653,7 @@ void PM_UpdateStepSound()
+ 		{
+ 			step = STEP_WADE;
+ 			fvol = 0.65;
+-			pmove->flTimeStepSound = 600;
++			pmove->flTimeStepSound = PM_StepTime(600);
+ 		}
+ 		else if (pmove->PM_PointContents(feet, NULL) == CONTENTS_WATER)
+ 		{
+@@ -690,7 +707,10 @@ void PM_UpdateStepSound()
+ 			}
+ 		}
+ 
+-		pmove->flTimeStepSound += flduck; // slower step time if ducking
++		if (fLadder || step == STEP_WADE)
++			pmove->flTimeStepSound += flduck; // slower step time if ducking
++		else
++			pmove->flTimeStepSound = PM_StepTime(300 + flduck);
+ 
+ 		// play the sound
+ 		// 35% volume if ducking
 diff --git a/projects/vs2019/hl_cdll.vcxproj b/projects/vs2019/hl_cdll.vcxproj
 index 7d7d2c0..33787ec 100644
 --- a/projects/vs2019/hl_cdll.vcxproj
