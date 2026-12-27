@@ -1,0 +1,30 @@
+// Gyro Lean: names shown in on-screen button prompts ("Press ... to ...").
+// Left: the key name the game would show. Right: what to show instead.
+// Edit freely, then type  glean_prompts_reload  in the console (or restart).
+// glean_prompts 0 turns this off and shows the plain key names again.
+"GyroLeanPrompts"
+{
+	// Controller buttons
+	"A_BUTTON"		"A"
+	"B_BUTTON"		"B"
+	"X_BUTTON"		"X"
+	"Y_BUTTON"		"Y"
+	"L_SHOULDER"	"LB"
+	"R_SHOULDER"	"RB"
+	"L_TRIGGER"		"LT"
+	"R_TRIGGER"		"RT"
+	"STICK1"		"LS"
+	"STICK2"		"RS"
+	"BACK"			"SELECT"
+	"START"			"START"
+	"UP"			"D-PAD UP"
+	"DOWN"			"D-PAD DOWN"
+	"LEFT"			"D-PAD LEFT"
+	"RIGHT"			"D-PAD RIGHT"
+
+	// Keys your Alpakka profile sends for controller buttons
+	"MOUSE1"		"RB"
+	"MOUSE2"		"LB"
+	"Q"				"RT"
+	"E"				"LT"
+}
