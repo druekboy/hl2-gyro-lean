@@ -30,3 +30,5 @@ struct GyroPad
 	int source;				// 1 = XInput, 2 = its driver
 };
 bool GyroLean_ReadPad(GyroPad& pad);
+void GyroMenu_Frame();										// every frame, in a map or not
+unsigned int GyroMenu_ForGame(unsigned int buttons);		// without what was meant for a menu

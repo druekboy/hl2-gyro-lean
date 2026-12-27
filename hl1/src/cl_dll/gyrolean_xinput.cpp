@@ -155,6 +155,99 @@ bool GyroLean_ReadPad(GyroPad& pad)
 	return true;
 }
 
+
+//============================================================================
+// Menus. Half-Life's menus only know the keyboard and mouse; normally Steam's own
+// controller layout presses these same keys for them.
+//============================================================================
+static unsigned int s_menuButtons = 0;	// pressed in a menu: the game ignores them until let go
+
+static bool MenuOpen()
+{
+	DWORD pid = 0;
+	GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+	CURSORINFO ci = {sizeof(ci)};
+	return pid == GetCurrentProcessId() && GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) != 0;
+}
+
+static void Key(WORD vk, bool down)
+{
+	INPUT in = {};
+	in.type = INPUT_KEYBOARD;
+	in.ki.wVk = vk;
+	in.ki.wScan = (WORD)MapVirtualKeyA(vk, MAPVK_VK_TO_VSC);
+	in.ki.dwFlags = (down ? 0 : KEYEVENTF_KEYUP) | (vk >= VK_LEFT && vk <= VK_DOWN ? KEYEVENTF_EXTENDEDKEY : 0);
+	SendInput(1, &in, sizeof(in));
+}
+
+void GyroMenu_Frame()
+{
+	// The same keys as Steam's layout for Half-Life: B is Ctrl+F4, "close window".
+	static const struct { WORD key, with; bool repeats; } keys[] = {
+		{VK_UP, 0, true}, {VK_DOWN, 0, true}, {VK_LEFT, 0, true}, {VK_RIGHT, 0, true},
+		{VK_RETURN, 0, false}, {VK_F4, VK_CONTROL, false}, {VK_SPACE, 0, false}};
+	static unsigned int s_down = 0;
+	static DWORD s_repeat = 0;
+
+	GyroPad pad = {};
+	unsigned int want = 0;
+	if (MenuOpen() && GyroLean_ReadPad(pad))
+	{
+		s_menuButtons |= pad.buttons;
+		const float push = 0.6f;
+		const bool sideways = pad.lx * pad.lx > pad.ly * pad.ly;
+		if ((pad.buttons & (1 << 11)) != 0 || (!sideways && pad.ly > push)) want |= 1 << 0;
+		if ((pad.buttons & (1 << 12)) != 0 || (!sideways && pad.ly < -push)) want |= 1 << 1;
+		if ((pad.buttons & (1 << 13)) != 0 || (sideways && pad.lx < -push)) want |= 1 << 2;
+		if ((pad.buttons & (1 << 14)) != 0 || (sideways && pad.lx > push)) want |= 1 << 3;
+		if ((pad.buttons & (1 << 0)) != 0) want |= 1 << 4;	// A
+		if ((pad.buttons & (1 << 1)) != 0) want |= 1 << 5;	// B
+		if ((pad.buttons & (1 << 2)) != 0) want |= 1 << 6;	// X
+	}
+	// Already held when the menu came up: not meant for it.
+	static bool s_wasOpen = false;
+	static unsigned int s_ignore = 0;
+	const bool open = MenuOpen();
+	if (open && !s_wasOpen)
+		s_ignore = want;
+	s_wasOpen = open;
+	s_ignore &= want;
+	want &= ~s_ignore;
+
+	if (want == 0 && s_down == 0)
+		return;
+	const DWORD now = GetTickCount();
+	const bool again = (int)(now - s_repeat) >= 0;
+	for (int i = 0; i < 7; i++)
+	{
+		const bool is = (want & (1 << i)) != 0, was = (s_down & (1 << i)) != 0;
+		if (is && (!was || (keys[i].repeats && again)))
+		{
+			if (!was && keys[i].with)
+				Key(keys[i].with, true);
+			Key(keys[i].key, true);
+			s_repeat = now + (was ? 90 : 400);
+		}
+		else if (!is && was)
+		{
+			Key(keys[i].key, false);
+			if (keys[i].with)
+				Key(keys[i].with, false);
+		}
+	}
+	s_down = want;
+}
+
+unsigned int GyroMenu_ForGame(unsigned int buttons)
+{
+	if (MenuOpen())
+	{
+		s_menuButtons |= buttons;
+		return 0;
+	}
+	s_menuButtons &= buttons;
+	return buttons & ~s_menuButtons;
+}
 #else
 #include <cstdio>
 #include <cstdlib>
@@ -170,4 +263,6 @@ bool GyroLean_ReadPad(GyroPad& pad)
 	fclose(fp);
 	return ok;
 }
+void GyroMenu_Frame() {}
+unsigned int GyroMenu_ForGame(unsigned int buttons) { return buttons; }
 #endif

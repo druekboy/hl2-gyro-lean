@@ -41,6 +41,26 @@ index 9ce1be1..c5f04be 100644
  
  	if (gHUD.m_iFOV >= 90)
  	{ // normal crosshairs
+diff --git a/cl_dll/cdll_int.cpp b/cl_dll/cdll_int.cpp
+index de9efcd..d887d53 100644
+--- a/cl_dll/cdll_int.cpp
++++ b/cl_dll/cdll_int.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include "hud.h"
+ #include "cl_util.h"
++#include "gyrolean.h"
+ #include "netadr.h"
+ #include "interface.h"
+ //#include "vgui_schememanager.h"
+@@ -263,6 +264,7 @@ void DLLEXPORT HUD_Frame(double time)
+ {
+ 	//	RecClHudFrame(time);
+ 
++	GyroMenu_Frame();
+ 	GetClientVoiceMgr()->Frame(time);
+ }
+ 
 diff --git a/cl_dll/cl_util.h b/cl_dll/cl_util.h
 index 824c2d5..bdf182a 100644
 --- a/cl_dll/cl_util.h
@@ -145,7 +165,7 @@ index 3c16a84..c5759a7 100644
  
  /*
 diff --git a/cl_dll/inputw32.cpp b/cl_dll/inputw32.cpp
-index 927458f..ad64ada 100644
+index 927458f..54523d2 100644
 --- a/cl_dll/inputw32.cpp
 +++ b/cl_dll/inputw32.cpp
 @@ -31,6 +31,7 @@
@@ -207,7 +227,7 @@ index 927458f..ad64ada 100644
  	buttonstate = 0;
 -	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
 +	if (s_havePad)
-+		buttonstate = s_pad.buttons;
++		buttonstate = GyroMenu_ForGame(s_pad.buttons);
 +	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX && !s_havePad && joy_avail; i++)
  	{
  		if (0 != SDL_GameControllerGetButton(s_pJoystick, (SDL_GameControllerButton)i))
